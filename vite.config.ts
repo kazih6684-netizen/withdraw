@@ -22,12 +22,12 @@ export default defineConfig(({mode}) => {
         ],
         manifest: {
           id: '/',
-          name: 'Unity Earning - Smart Request System',
+          name: 'Unity Earning — Enterprise Request Portal',
           short_name: 'UnityEarning',
           description:
-            'A premium enterprise request management system for e-learning platforms with real-time Firebase sync and Bengali interface.',
-          theme_color: '#090b11',
-          background_color: '#090b11',
+            'Enterprise request, seat allocation, and withdrawal management portal for Unity Earning with real-time synchronization.',
+          theme_color: '#09090b',
+          background_color: '#09090b',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',

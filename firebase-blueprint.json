@@ -20,6 +20,10 @@
       "properties": {
         "name": { "type": "string" },
         "role": { "type": "string", "enum": ["leader", "trainer"] },
+        "fingerprintEnabled": { "type": "boolean" },
+        "fingerprintCredentialId": { "type": "string" },
+        "fingerprintDevice": { "type": "string" },
+        "fingerprintSetupAt": { "type": "string", "format": "date-time" },
         "addedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "role"]

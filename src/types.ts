@@ -14,6 +14,10 @@ export interface TeamMember {
   pin?: string;
   avatar?: string;
   gender?: 'male' | 'female';
+  fingerprintEnabled?: boolean;
+  fingerprintCredentialId?: string;
+  fingerprintDevice?: string;
+  fingerprintSetupAt?: any;
   addedAt: any;
 }
 

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
 import {
   CheckCircle2,
   Download,
@@ -7,7 +6,6 @@ import {
   Share,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   X,
   Zap,
 } from 'lucide-react';
@@ -57,7 +55,6 @@ export const PWAInstallModal: React.FC<{
     } else if (outcome === 'dismissed') {
       setDismissNotice(true);
     } else {
-      // Browser doesn't expose native beforeinstallprompt (e.g. iOS Safari, Firefox, or menu-only browsers)
       setShowManualGuide(true);
     }
   };
@@ -65,32 +62,27 @@ export const PWAInstallModal: React.FC<{
   const renderManualSteps = () => {
     if (pwa.browserPlatform === 'ios') {
       return (
-        <div className="bg-[#121624] border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5 text-left">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-300">
-            <Share size={15} className="text-indigo-400 shrink-0" />
-            <span>iPhone / iPad (Safari) ইনস্টলেশন গাইড:</span>
+        <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4 space-y-3 text-left">
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+            <Share size={14} className="text-indigo-400 shrink-0" />
+            <span>iOS Safari Installation Guide</span>
           </div>
-          <ol className="space-y-2 text-xs text-white/85 leading-relaxed">
-            <li className="flex items-start gap-2">
-              <span className="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                ১
+          <ol className="space-y-2.5 text-xs text-zinc-400 leading-relaxed">
+            <li className="flex items-start gap-2.5">
+              <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+                1
               </span>
               <span>
-                নিচে থাকা ব্রাউজারের{' '}
-                <strong className="text-white inline-flex items-center gap-1">
-                  Share <Share size={12} className="text-cyan-400" />
-                </strong>{' '}
-                বাটনে ট্যাপ করুন।
+                Tap the <strong className="text-zinc-100">Share</strong> icon in the browser toolbar.
               </span>
             </li>
-            <li className="flex items-start gap-2">
-              <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                ২
+            <li className="flex items-start gap-2.5">
+              <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+                2
               </span>
               <span>
-                নিচে স্ক্রল করে{' '}
-                <strong className="text-emerald-300">"Add to Home Screen"</strong> অপশনে
-                ট্যাপ করুন এবং উপরে <strong>Add</strong> দিন।
+                Scroll down, select <strong className="text-zinc-100">Add to Home Screen</strong>, and tap{' '}
+                <strong className="text-zinc-100">Add</strong>.
               </span>
             </li>
           </ol>
@@ -99,34 +91,27 @@ export const PWAInstallModal: React.FC<{
     }
 
     return (
-      <div className="bg-[#121624] border border-indigo-500/30 rounded-2xl p-3.5 space-y-2.5 text-left">
-        <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-300">
-          <MoreVertical size={15} className="text-indigo-400 shrink-0" />
-          <span>ব্রাউজার থেকে অ্যাপ ইনস্টল গাইড:</span>
+      <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4 space-y-3 text-left">
+        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+          <MoreVertical size={14} className="text-indigo-400 shrink-0" />
+          <span>Browser Installation Guide</span>
         </div>
-        <ol className="space-y-2 text-xs text-white/85 leading-relaxed">
-          <li className="flex items-start gap-2">
-            <span className="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-              ১
+        <ol className="space-y-2.5 text-xs text-zinc-400 leading-relaxed">
+          <li className="flex items-start gap-2.5">
+            <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+              1
             </span>
             <span>
-              আপনার ব্রাউজারের উপরে ডানদিকে{' '}
-              <strong className="text-white inline-flex items-center gap-0.5">
-                মেনু ( <MoreVertical size={12} className="text-cyan-400" /> )
-              </strong>{' '}
-              বাটনে ক্লিক করুন।
+              Open your browser menu (<MoreVertical size={12} className="inline text-zinc-200" />) in the top corner.
             </span>
           </li>
-          <li className="flex items-start gap-2">
-            <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-              ২
+          <li className="flex items-start gap-2.5">
+            <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+              2
             </span>
             <span>
-              তালিকা থেকে{' '}
-              <strong className="text-emerald-300">
-                "Install app" / "Add to Home screen"
-              </strong>{' '}
-              অপশনে ট্যাপ করলেই সফটওয়্যারটি ফোনে অ্যাপ হিসেবে সেভ হয়ে যাবে।
+              Select <strong className="text-zinc-100">Install App</strong> or{' '}
+              <strong className="text-zinc-100">Add to Home Screen</strong> to install on your device.
             </span>
           </li>
         </ol>
@@ -136,157 +121,120 @@ export const PWAInstallModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 overflow-y-auto">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+      <div
         onClick={onSkip}
-        className="fixed inset-0 bg-black/80 backdrop-blur-md"
+        className="fixed inset-0 bg-black/80"
+        aria-hidden="true"
       />
 
-      <motion.div
-        initial={{ scale: 0.92, opacity: 0, y: 14 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.92, opacity: 0, y: 14 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-        className="relative w-full max-w-sm bg-[#0d101b] border border-indigo-500/35 rounded-3xl p-5 sm:p-6 shadow-[0_0_45px_rgba(99,102,241,0.28)] z-10 my-auto overflow-hidden"
-      >
-        {/* Top Gradient Accent Bar */}
-        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400" />
-
-        {/* Subtle Top-Right Close Button */}
+      <div className="relative w-full max-w-sm bg-[#111216] border border-zinc-800 rounded-2xl p-6 z-10 my-auto animate-modal-in">
         <button
           type="button"
           onClick={onSkip}
-          className="absolute top-4 right-4 p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/40 hover:text-white transition-colors"
-          aria-label="স্কিপ করুন"
+          className="absolute top-4 right-4 p-2 rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/70 transition-colors"
+          aria-label="Skip installation"
         >
           <X size={18} />
         </button>
 
-        {/* App Identity Header */}
         <div className="flex flex-col items-center text-center pt-1">
-          <div className="relative">
-            <div className="w-18 h-18 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 p-0.5 shadow-[0_0_25px_rgba(99,102,241,0.4)]">
-              <img
-                src={appLogoUrl || '/pwa-192x192.png'}
-                alt="Unity Earning App"
-                className="w-full h-full object-cover rounded-[14px] bg-[#0d101b]"
-              />
-            </div>
-            <div className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-emerald-500 border-2 border-[#0d101b] flex items-center justify-center shadow-lg">
-              <Download size={13} className="text-white" />
-            </div>
+          <div className="w-14 h-14 rounded-xl border border-zinc-700 bg-[#09090b] p-1 overflow-hidden">
+            <img
+              src={appLogoUrl || '/pwa-192x192.png'}
+              alt="Unity Earning"
+              className="w-full h-full object-cover rounded-lg"
+            />
           </div>
 
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[10px] font-black uppercase tracking-wider mt-4">
-            <Sparkles size={11} className="text-indigo-400" />
-            Official Mobile App
-          </div>
-
-          <h3 className="text-lg font-black text-white mt-2 leading-snug">
-            Unity Earning অ্যাপ ইনস্টল করুন
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-indigo-400 mt-4">
+            Desktop & Mobile App
+          </p>
+          <h3 className="text-lg font-bold text-white mt-1">
+            Install Unity Earning
           </h3>
-          <p className="text-xs text-white/65 mt-1 leading-relaxed">
-            ফোনের হোম স্ক্রিন থেকে সরাসরি ও দ্রুত ব্যবহারের জন্য অ্যাপটি আপনার ডিভাইসে ইনস্টল করে নিন।
+          <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+            Install the application to your home screen for instant launch, full-screen access, and smoother performance.
           </p>
         </div>
 
-        {/* Body: Standard Benefits OR Manual Browser Guide */}
-        <div className="mt-4 space-y-3">
+        <div className="mt-5 space-y-3">
           {!showManualGuide ? (
             <>
-              <div className="bg-[#121624] border border-white/10 rounded-2xl p-3.5 space-y-2.5 text-left">
-                <div className="flex items-center gap-2.5 text-xs text-white/85">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
-                    <Smartphone size={14} />
-                  </div>
-                  <span className="font-semibold">
-                    ফোনে আসল অ্যাপের মতো ফুল-স্ক্রিন ও স্মুথ ব্যবহার
-                  </span>
+              <div className="bg-[#09090b] border border-zinc-800 rounded-xl divide-y divide-zinc-800/80 text-left">
+                <div className="flex items-center gap-3 px-3.5 py-2.5 text-xs text-zinc-300">
+                  <Smartphone size={15} className="text-zinc-400 shrink-0" />
+                  <span>Dedicated full-screen application view</span>
                 </div>
-                <div className="flex items-center gap-2.5 text-xs text-white/85">
-                  <div className="w-7 h-7 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
-                    <Zap size={14} />
-                  </div>
-                  <span className="font-semibold">
-                    এক ক্লিকেই হোম স্ক্রিন থেকে দ্রুত লগইন ও রিকোয়েস্ট
-                  </span>
+                <div className="flex items-center gap-3 px-3.5 py-2.5 text-xs text-zinc-300">
+                  <Zap size={15} className="text-zinc-400 shrink-0" />
+                  <span>One-tap launch from your home screen</span>
                 </div>
-                <div className="flex items-center gap-2.5 text-xs text-white/85">
-                  <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
-                    <ShieldCheck size={14} />
-                  </div>
-                  <span className="font-semibold">
-                    যেকোনো ব্রাউজার (Chrome/Safari/Edge) থেকে সাপোর্টেড
-                  </span>
+                <div className="flex items-center gap-3 px-3.5 py-2.5 text-xs text-zinc-300">
+                  <ShieldCheck size={15} className="text-zinc-400 shrink-0" />
+                  <span>Supported on Chrome, Safari, Edge, and Android</span>
                 </div>
               </div>
 
               {dismissNotice && (
-                <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-semibold px-3 py-2 rounded-xl text-center">
-                  ইনস্টলেশন বাতিল করা হয়েছে। আপনি চাইলে নিচ থেকে আবার ইনস্টল বা স্কিপ করতে পারেন।
+                <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs px-3 py-2 rounded-lg text-center">
+                  Installation was dismissed. You can retry below or skip for now.
                 </div>
               )}
 
-              {/* Primary Install CTA */}
               <button
                 type="button"
                 onClick={handleInstallClick}
                 disabled={installing}
-                className="w-full py-3.5 px-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-emerald-500 hover:opacity-95 text-white font-black text-sm rounded-2xl shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2 active:scale-98 disabled:opacity-60"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 {installing ? (
                   <>
-                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>ইনস্টল হচ্ছে...</span>
+                    <span className="w-4 h-4 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                    <span>Installing...</span>
                   </>
                 ) : (
                   <>
-                    <Download size={18} />
-                    <span>ইনস্টল করুন (Install App)</span>
+                    <Download size={16} />
+                    <span>Install Application</span>
                   </>
                 )}
               </button>
 
-              {/* Bottom Skip Button */}
               <button
                 type="button"
                 onClick={onSkip}
-                className="w-full py-2.5 px-4 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white font-bold text-xs rounded-xl border border-white/10 transition-all active:scale-98"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-transparent hover:bg-zinc-800/70 text-zinc-400 hover:text-zinc-200 font-medium text-xs rounded-xl border border-zinc-800 transition-colors"
               >
-                এখন না, স্কিপ করুন (Skip)
+                Skip for Now
               </button>
             </>
           ) : (
             <>
               {renderManualSteps()}
 
-              {/* Confirm Installed Button for Manual Flow */}
               <button
                 type="button"
                 onClick={() => {
                   pwa.markAsInstalled();
                   onSkip();
                 }}
-                className="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 to-teal-500 hover:opacity-95 text-white font-black text-xs rounded-2xl shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 active:scale-98"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <CheckCircle2 size={16} />
-                <span>ইনস্টল সম্পন্ন হয়েছে (Done)</span>
+                <span>Mark as Installed</span>
               </button>
 
-              {/* Bottom Skip Button */}
               <button
                 type="button"
                 onClick={onSkip}
-                className="w-full py-2.5 px-4 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white font-bold text-xs rounded-xl border border-white/10 transition-all active:scale-98"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-transparent hover:bg-zinc-800/70 text-zinc-400 hover:text-zinc-200 font-medium text-xs rounded-xl border border-zinc-800 transition-colors"
               >
-                পরে ইনস্টল করব, স্কিপ করুন (Skip)
+                Skip for Now
               </button>
             </>
           )}
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 };
@@ -303,11 +251,11 @@ export const PWAInstallButton: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className="px-3 py-2 bg-gradient-to-r from-indigo-500/20 to-emerald-500/20 hover:from-indigo-500/35 hover:to-emerald-500/35 border border-indigo-500/40 rounded-xl text-xs font-extrabold text-indigo-200 hover:text-white transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
-      title="অ্যাপ ইনস্টল করুন"
+      className="min-h-[40px] px-3 py-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-xl text-xs font-medium text-zinc-200 transition-colors flex items-center gap-1.5"
+      title="Install Application"
     >
-      <Download size={15} className="text-emerald-400 shrink-0" />
-      <span className="hidden sm:inline">ইনস্টল</span>
+      <Download size={15} className="text-indigo-400 shrink-0" />
+      <span className="hidden sm:inline">Install App</span>
     </button>
   );
 };
@@ -318,9 +266,9 @@ export const OfflineIndicator: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 z-[60] flex items-center gap-2 rounded-xl bg-amber-500/95 backdrop-blur-md px-3.5 py-2 text-xs font-bold text-black shadow-xl border border-amber-300/40">
-      <span className="h-2 w-2 rounded-full bg-black animate-pulse" />
-      <span>অফলাইন মোড — সংযোগ বিচ্ছিন্ন</span>
+    <div className="fixed bottom-4 left-4 z-[60] flex items-center gap-2 rounded-lg bg-[#111216] border border-amber-500/40 px-3.5 py-2 text-xs font-medium text-amber-300 shadow-lg">
+      <span className="h-2 w-2 rounded-full bg-amber-400" />
+      <span>Offline Mode — Connection Unavailable</span>
     </div>
   );
 };
