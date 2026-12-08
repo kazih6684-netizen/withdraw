@@ -14,6 +14,7 @@ import {
   isBiometricSupported,
   removeLocalBiometricCredential,
 } from '../utils/biometrics';
+import { FormalVerificationOverlay } from './FormalLoader';
 
 export function LandingPage({
   onEnter,
@@ -43,7 +44,7 @@ export function LandingPage({
     setSuccessSubtitle(subtitle || '');
     setTimeout(() => {
       callback();
-    }, 550);
+    }, 750);
   };
 
   const triggerError = () => {
@@ -201,20 +202,15 @@ export function LandingPage({
 
       {/* Formal Login Container */}
       <div className="relative w-full bg-[#111216] rounded-2xl border border-zinc-800 p-4 sm:p-5 overflow-hidden flex flex-col gap-3.5">
-        {/* Fast Verification Overlay */}
+        {/* Formal Verification Overlay */}
         {isSuccess && (
-          <div className="absolute inset-0 z-30 bg-[#09090b]/95 flex flex-col items-center justify-center p-6 text-center animate-modal-in">
-            <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mb-3">
-              <CheckCircle2 size={30} />
-            </div>
-            <h3 className="text-base font-bold text-white tracking-wide">
-              Verification Successful
-            </h3>
-            <p className="text-xs text-zinc-400 mt-1">
-              {successSubtitle ||
-                (loginMode === 'admin' ? 'Loading Admin Workspace...' : 'Loading User Portal...')}
-            </p>
-          </div>
+          <FormalVerificationOverlay
+            title="Verification Successful"
+            subtitle={
+              successSubtitle ||
+              (loginMode === 'admin' ? 'Loading Admin Workspace...' : 'Loading User Portal...')
+            }
+          />
         )}
 
         {/* Segmented Mode Switcher */}

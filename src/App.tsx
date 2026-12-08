@@ -19,6 +19,7 @@ import { LandingPage } from './components/LandingPage';
 import { UserDashboard } from './components/UserDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
 import { OfflineIndicator, PWAInstallModal } from './components/PWAInstallModal';
+import { FormalSplashLoader } from './components/FormalLoader';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
 export default function App() {
@@ -140,11 +141,7 @@ export default function App() {
   };
 
   if (authLoading) {
-    return (
-      <div className="min-h-screen bg-[#09090b] flex items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-zinc-800 border-t-white" />
-      </div>
-    );
+    return <FormalSplashLoader />;
   }
 
   return (

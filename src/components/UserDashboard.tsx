@@ -38,6 +38,7 @@ import {
   removeLocalBiometricCredential,
 } from '../utils/biometrics';
 import { TRANSLATIONS } from '../constants';
+import { FormalVerificationOverlay } from './FormalLoader';
 import { MemberDesignBadge } from './MemberDesignBadge';
 import { PWAInstallButton } from './PWAInstallModal';
 import {
@@ -205,7 +206,7 @@ export function UserDashboard({
         setPinTargetMember(null);
         setMemberPinSuccess(false);
         setShowOptionModal(true);
-      }, 500);
+      }, 720);
     } else {
       setPinError(true);
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -243,7 +244,7 @@ export function UserDashboard({
           setPinTargetMember(null);
           setMemberPinSuccess(false);
           setShowOptionModal(true);
-        }, 500);
+        }, 720);
       } else if (newPin.length >= expectedPin.length) {
         setPinError(true);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -491,13 +492,10 @@ export function UserDashboard({
           />
           <div className="relative w-full max-w-sm bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 z-10 overflow-hidden animate-modal-in">
             {memberPinSuccess && (
-              <div className="absolute inset-0 z-30 bg-[#09090b]/95 flex flex-col items-center justify-center p-6 text-center animate-modal-in">
-                <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mb-3">
-                  <CheckCircle2 size={28} />
-                </div>
-                <h3 className="text-base font-bold text-white">Access Verified</h3>
-                <p className="text-xs text-zinc-400 mt-1">Opening member workspace...</p>
-              </div>
+              <FormalVerificationOverlay
+                title="Access Verified"
+                subtitle={`Opening ${pinTargetMember.name}'s workspace...`}
+              />
             )}
 
             <div className="flex justify-between items-center mb-4">

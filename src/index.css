@@ -56,8 +56,69 @@ body {
   animation: modalFadeIn 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes formalCircleDraw {
+  from {
+    stroke-dashoffset: 164;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes formalCheckDraw {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes formalProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes formalSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-formal-circle {
+  stroke-dasharray: 164;
+  stroke-dashoffset: 164;
+  animation: formalCircleDraw 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-formal-check {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: formalCheckDraw 280ms cubic-bezier(0.16, 1, 0.3, 1) 160ms forwards;
+}
+
+.animate-formal-progress {
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: formalProgressFill 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-formal-spin {
+  animation: formalSpin 850ms linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-modal-in {
+  .animate-modal-in,
+  .animate-formal-circle,
+  .animate-formal-check,
+  .animate-formal-progress,
+  .animate-formal-spin {
     animation: none;
+    stroke-dashoffset: 0;
+    transform: none;
   }
 }
