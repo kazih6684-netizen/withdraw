@@ -14,6 +14,7 @@ import { BrowserInstallPlatform, useOnlineStatus } from '../hooks/usePWAInstall'
 interface PWAInstallState {
   isInstallable: boolean;
   isInstalled: boolean;
+  isStandalone?: boolean;
   isIOS: boolean;
   browserPlatform: BrowserInstallPlatform;
   install: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
@@ -25,20 +26,21 @@ export const PWAInstallModal: React.FC<{
   onSkip: () => void;
   appLogoUrl?: string;
   pwa: PWAInstallState;
-}> = ({ isOpen, onSkip, appLogoUrl, pwa }) => {
+  initialManualGuide?: boolean;
+}> = ({ isOpen, onSkip, appLogoUrl, pwa, initialManualGuide = false }) => {
   const [installing, setInstalling] = useState(false);
-  const [showManualGuide, setShowManualGuide] = useState(false);
+  const [showManualGuide, setShowManualGuide] = useState(initialManualGuide);
   const [dismissNotice, setDismissNotice] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setInstalling(false);
-      setShowManualGuide(false);
+      setShowManualGuide(initialManualGuide);
       setDismissNotice(false);
     }
-  }, [isOpen]);
+  }, [isOpen, initialManualGuide]);
 
-  if (!isOpen || pwa.isInstalled) {
+  if (!isOpen || pwa.isStandalone) {
     return null;
   }
 
@@ -251,11 +253,11 @@ export const PWAInstallButton: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className="min-h-[40px] px-3 py-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-xl text-xs font-medium text-zinc-200 transition-colors flex items-center gap-1.5"
-      title="Install Application"
+      className="min-h-[40px] px-2.5 sm:px-3.5 py-2 bg-zinc-100 hover:bg-white text-zinc-950 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+      title="Install App on Phone"
     >
-      <Download size={15} className="text-indigo-400 shrink-0" />
-      <span className="hidden sm:inline">Install App</span>
+      <Download size={14} className="shrink-0" />
+      <span>Install</span>
     </button>
   );
 };

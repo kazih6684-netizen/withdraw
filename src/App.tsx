@@ -34,12 +34,13 @@ export default function App() {
   const [appLogoUrl, setAppLogoUrl] = useState<string>('');
   const pwa = usePWAInstall();
   const [showInstallPopup, setShowInstallPopup] = useState(false);
+  const [manualInstallOnly, setManualInstallOnly] = useState(false);
 
   useEffect(() => {
-    if (pwa.isInstalled) {
+    if (pwa.isStandalone) {
       setShowInstallPopup(false);
     }
-  }, [pwa.isInstalled]);
+  }, [pwa.isStandalone]);
 
   useEffect(() => {
     const unsubscribeConfig = onSnapshot(
@@ -67,6 +68,7 @@ export default function App() {
       setIsAdminSession(true);
       setView('admin');
       if (!pwa.isInstalled) {
+        setManualInstallOnly(false);
         setShowInstallPopup(true);
       }
     }
@@ -119,6 +121,7 @@ export default function App() {
     localStorage.setItem('unity_admin_session', 'true');
     setView('admin');
     if (!pwa.isInstalled) {
+      setManualInstallOnly(false);
       setShowInstallPopup(true);
     }
   };
@@ -127,7 +130,18 @@ export default function App() {
     setAutoUnlockMemberId(memberId || null);
     setView('user');
     if (!pwa.isInstalled) {
+      setManualInstallOnly(false);
       setShowInstallPopup(true);
+    }
+  };
+
+  const handleHeaderInstallClick = async () => {
+    const outcome = await pwa.install();
+    if (outcome === 'unavailable') {
+      setManualInstallOnly(true);
+      setShowInstallPopup(true);
+    } else if (outcome === 'accepted') {
+      setShowInstallPopup(false);
     }
   };
 
@@ -168,8 +182,8 @@ export default function App() {
             onAdminClick={() => setView('admin')}
             isAdminSession={isAdminSession}
             appLogoUrl={appLogoUrl}
-            isPWAInstalled={pwa.isInstalled}
-            onOpenPWAInstall={() => setShowInstallPopup(true)}
+            isPWAInstalled={pwa.isStandalone}
+            onOpenPWAInstall={handleHeaderInstallClick}
             autoUnlockMemberId={autoUnlockMemberId}
             onClearAutoUnlock={() => setAutoUnlockMemberId(null)}
           />
@@ -191,18 +205,22 @@ export default function App() {
             setShowNotifications={setShowNotifications}
             onUserView={() => setView('user')}
             appLogoUrl={appLogoUrl}
-            isPWAInstalled={pwa.isInstalled}
-            onOpenPWAInstall={() => setShowInstallPopup(true)}
+            isPWAInstalled={pwa.isStandalone}
+            onOpenPWAInstall={handleHeaderInstallClick}
           />
         )}
       </div>
 
-      {showInstallPopup && !pwa.isInstalled && view !== 'landing' && (
+      {showInstallPopup && !pwa.isStandalone && view !== 'landing' && (
         <PWAInstallModal
           isOpen={showInstallPopup}
-          onSkip={() => setShowInstallPopup(false)}
+          onSkip={() => {
+            setShowInstallPopup(false);
+            setManualInstallOnly(false);
+          }}
           appLogoUrl={appLogoUrl}
           pwa={pwa}
+          initialManualGuide={manualInstallOnly}
         />
       )}
 

@@ -49,6 +49,8 @@ export function usePWAInstall() {
     return null;
   });
 
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => checkIsStandalone());
+
   const [isInstalled, setIsInstalled] = useState<boolean>(() => {
     if (checkIsStandalone()) return true;
     // If browser already fired beforeinstallprompt, app is not currently installed
@@ -64,6 +66,7 @@ export function usePWAInstall() {
     setBrowserPlatform(detectBrowserPlatform());
 
     const standaloneNow = checkIsStandalone();
+    setIsStandalone(standaloneNow);
     if (standaloneNow) {
       setIsInstalled(true);
       try {
@@ -84,12 +87,14 @@ export function usePWAInstall() {
       e.preventDefault();
       window.__deferredPWAPrompt = e;
       try {
-        localStorage.removeItem(INSTALLED_STORAGE_KEY);
+        localStorage.removeItem('unity_pwa_installed');
       } catch {
         // ignore
       }
+      const standaloneCheck = checkIsStandalone();
+      setIsStandalone(standaloneCheck);
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      setIsInstalled(checkIsStandalone());
+      setIsInstalled(standaloneCheck);
     };
 
     const handleAppInstalled = () => {
@@ -106,6 +111,7 @@ export function usePWAInstall() {
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
     const handleDisplayModeChange = (e: MediaQueryListEvent) => {
       if (e.matches) {
+        setIsStandalone(true);
         handleAppInstalled();
       }
     };
@@ -169,6 +175,7 @@ export function usePWAInstall() {
   return {
     isInstallable: !!deferredPrompt,
     isInstalled,
+    isStandalone,
     isIOS: browserPlatform === 'ios',
     browserPlatform,
     install,
