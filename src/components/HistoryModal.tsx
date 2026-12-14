@@ -23,7 +23,7 @@ import {
 import { limit } from 'firebase/firestore';
 import { LeadRecord, RequestData, TeamMember, UserProfile } from '../types';
 import { CountdownTimer, StatusBadge } from './SharedUI';
-import { formatLeadDateTime } from './LeadModals';
+import { formatLeadDateTime, formatMeetingLabel } from './LeadModals';
 import { formatBDT, getMySubmittedRequestIds } from '../utils/helpers';
 
 export function HistoryModal({
@@ -116,6 +116,7 @@ export function HistoryModal({
       (lead) =>
         lead.leadName.toLowerCase().includes(q) ||
         lead.meeting.toLowerCase().includes(q) ||
+        formatMeetingLabel(lead.meeting).toLowerCase().includes(q) ||
         lead.dateKey.toLowerCase().includes(q)
     );
   }, [memberLeads, leadSearch]);
@@ -257,7 +258,9 @@ export function HistoryModal({
                             <span aria-hidden="true">·</span>
                             <span className="font-mono tabular-nums text-zinc-300">{timeStr}</span>
                             <span aria-hidden="true">·</span>
-                            <span className="text-emerald-400 font-medium">{lead.meeting}</span>
+                            <span className="text-emerald-400 font-medium">
+                              {formatMeetingLabel(lead.meeting)}
+                            </span>
                           </div>
                         </div>
                       </div>

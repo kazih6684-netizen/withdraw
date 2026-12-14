@@ -59,7 +59,7 @@ import {
   FakeInvoice2Modal,
 } from './FakeBookingModals';
 import { HistoryModal } from './HistoryModal';
-import { LeadNameModal } from './LeadModals';
+import { formatMeetingLabel, LeadNameModal } from './LeadModals';
 import { AppDownloadsModal } from './AppDownloadsModal';
 import { getTimestampMs } from '../utils/helpers';
 
@@ -914,8 +914,8 @@ export function UserDashboard({
                     <h4 className="font-semibold text-white text-sm truncate">Lead Name</h4>
                     <p className="text-xs text-zinc-400 truncate">
                       {activeMember.defaultMeeting
-                        ? `${activeMember.defaultMeeting} · Submit up to 5 leads`
-                        : 'Select meeting & submit up to 5 leads'}
+                        ? `${formatMeetingLabel(activeMember.defaultMeeting)} · Up to 6 leads`
+                        : 'Select meeting & submit up to 6 leads'}
                     </p>
                   </div>
                 </div>

@@ -29,6 +29,19 @@ export const MEETING_OPTIONS = [
   'Meeting 5',
 ] as const;
 
+export const MEETING_LABELS: Record<(typeof MEETING_OPTIONS)[number], string> = {
+  'Meeting 1': 'Meeting 1 · Morning Meeting',
+  'Meeting 2': 'Meeting 2 · Evening Meeting',
+  'Meeting 3': 'Meeting 3 · Night Meeting',
+  'Meeting 4': 'Meeting 4 · Night Meeting',
+  'Meeting 5': 'Meeting 5',
+};
+
+export function formatMeetingLabel(meeting?: string): string {
+  if (!meeting) return '';
+  return MEETING_LABELS[meeting as (typeof MEETING_OPTIONS)[number]] || meeting;
+}
+
 export function getLocalDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -84,7 +97,7 @@ export function LeadNameModal({
 }) {
   const [selectedMeeting, setSelectedMeeting] = useState<string>(member.defaultMeeting || '');
   const [savingMeeting, setSavingMeeting] = useState(false);
-  const [leadInputs, setLeadInputs] = useState<string[]>(['', '', '', '', '']);
+  const [leadInputs, setLeadInputs] = useState<string[]>(['', '', '', '', '', '']);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedCount, setSubmittedCount] = useState<number | null>(null);
@@ -173,7 +186,7 @@ export function LeadNameModal({
       }
 
       setSubmittedCount(filledLeads.length);
-      setLeadInputs(['', '', '', '', '']);
+      setLeadInputs(['', '', '', '', '', '']);
     } catch (err) {
       console.error('Lead submit error:', err);
       handleFirestoreError(err, OperationType.CREATE, 'leads');
@@ -199,7 +212,7 @@ export function LeadNameModal({
                 ? '1 Lead Submitted'
                 : `${submittedCount} Leads Submitted`
             }
-            subtitle={`Saved under ${selectedMeeting} for today`}
+            subtitle={`Saved under ${formatMeetingLabel(selectedMeeting)} for today`}
           />
         )}
 
@@ -212,7 +225,7 @@ export function LeadNameModal({
             <div className="min-w-0">
               <h3 className="text-base font-bold text-white truncate">Lead Name</h3>
               <p className="text-xs text-zinc-400 truncate">
-                Submit up to 5 lead names at once
+                Submit up to 6 lead names at once
               </p>
             </div>
           </div>
@@ -262,7 +275,7 @@ export function LeadNameModal({
                 </option>
                 {MEETING_OPTIONS.map((option) => (
                   <option key={option} value={option} className="bg-[#111216] text-white">
-                    {option}
+                    {formatMeetingLabel(option)}
                   </option>
                 ))}
               </select>
@@ -281,7 +294,7 @@ export function LeadNameModal({
             <div className="flex items-center justify-between pt-2">
               <span className="text-xs font-semibold text-zinc-200">Lead Names</span>
               <span className="text-[11px] font-mono tabular-nums text-zinc-400">
-                {filledLeads.length} / 5 entered
+                {filledLeads.length} / 6 entered
               </span>
             </div>
 

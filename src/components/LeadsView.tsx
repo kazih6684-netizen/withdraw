@@ -26,7 +26,12 @@ import {
 import { getDocs, limit, writeBatch } from 'firebase/firestore';
 import { LeadRecord } from '../types';
 import { MemberDesignBadge } from './MemberDesignBadge';
-import { formatLeadDateTime, getLocalDateKey, MEETING_OPTIONS } from './LeadModals';
+import {
+  formatLeadDateTime,
+  formatMeetingLabel,
+  getLocalDateKey,
+  MEETING_OPTIONS,
+} from './LeadModals';
 
 const DELETE_BATCH_LIMIT = 400;
 
@@ -240,7 +245,7 @@ export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
             </option>
             {MEETING_OPTIONS.map((option) => (
               <option key={option} value={option} className="bg-[#111216] text-white">
-                {option}
+                {formatMeetingLabel(option)}
               </option>
             ))}
           </select>
@@ -261,7 +266,7 @@ export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
               {filteredLeads.length}
             </span>{' '}
             {filteredLeads.length === 1 ? 'lead' : 'leads'}
-            {selectedMeeting !== 'all' ? ` · ${selectedMeeting}` : ''}
+            {selectedMeeting !== 'all' ? ` · ${formatMeetingLabel(selectedMeeting)}` : ''}
           </span>
           {mode !== 'admin' && isToday && (
             <span className="text-[11px] text-zinc-500 shrink-0">
@@ -359,7 +364,9 @@ export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums text-zinc-300">{timeStr}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="text-indigo-400 font-medium">{lead.meeting}</span>
+                      <span className="text-indigo-400 font-medium">
+                        {formatMeetingLabel(lead.meeting)}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -464,7 +471,9 @@ export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
                 <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-3.5 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-zinc-500">Meeting</span>
-                    <span className="text-indigo-400 font-semibold">{inspectedLead.meeting}</span>
+                    <span className="text-indigo-400 font-semibold text-right">
+                      {formatMeetingLabel(inspectedLead.meeting)}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-zinc-500 flex items-center gap-1.5">
