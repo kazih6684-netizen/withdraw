@@ -69,6 +69,7 @@ export function AdminDashboard({
   onOpenPWAInstall,
   appDownloads = [],
   downloadRedDot = false,
+  leadSubmissionEnabled = true,
 }: {
   user: UserProfile;
   onLogout: () => void;
@@ -81,6 +82,7 @@ export function AdminDashboard({
   onOpenPWAInstall: () => void;
   appDownloads?: AppDownloadItem[];
   downloadRedDot?: boolean;
+  leadSubmissionEnabled?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<
     'seat_booking' | 'sure_shot' | 'withdraw' | 'leads' | 'members' | 'settings'
@@ -195,7 +197,9 @@ export function AdminDashboard({
         {activeTab === 'seat_booking' && <AdminRequestsView requestType="seat_booking" />}
         {activeTab === 'sure_shot' && <AdminSureShotView />}
         {activeTab === 'withdraw' && <AdminRequestsView requestType="withdraw" />}
-        {activeTab === 'leads' && <LeadsView mode="admin" />}
+        {activeTab === 'leads' && (
+          <LeadsView mode="admin" leadSubmissionEnabled={leadSubmissionEnabled} />
+        )}
 
         {activeTab === 'members' && (() => {
           const roleMembers = members.filter((m) => m.role === memberTab);
@@ -406,6 +410,7 @@ export function AdminDashboard({
             initialLogoUrl={appLogoUrl}
             appDownloads={appDownloads}
             downloadRedDot={downloadRedDot}
+            leadSubmissionEnabled={leadSubmissionEnabled}
           />
         )}
       </div>
@@ -1207,11 +1212,13 @@ function AdminSettingsView({
   initialLogoUrl,
   appDownloads,
   downloadRedDot,
+  leadSubmissionEnabled,
 }: {
   requests?: RequestData[];
   initialLogoUrl?: string;
   appDownloads: AppDownloadItem[];
   downloadRedDot: boolean;
+  leadSubmissionEnabled: boolean;
 }) {
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1228,6 +1235,11 @@ function AdminSettingsView({
   const [clearingLeads, setClearingLeads] = useState(false);
   const [confirmClearLeads, setConfirmClearLeads] = useState(false);
   const [clearLeadsStatus, setClearLeadsStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [togglingLeadOption, setTogglingLeadOption] = useState(false);
+  const [leadOptionStatus, setLeadOptionStatus] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
@@ -1455,8 +1467,83 @@ function AdminSettingsView({
     }
   };
 
+  const handleToggleLeadOptionSettings = async () => {
+    if (togglingLeadOption) return;
+    setTogglingLeadOption(true);
+    setLeadOptionStatus(null);
+    const nextValue = !leadSubmissionEnabled;
+    try {
+      await setDoc(
+        doc(db, 'settings', 'config'),
+        { leadSubmissionEnabled: nextValue },
+        { merge: true }
+      );
+      setLeadOptionStatus({
+        type: 'success',
+        text: nextValue
+          ? 'Lead Name submission turned ON.'
+          : 'Lead Name submission turned OFF for all members.',
+      });
+    } catch (err) {
+      console.error(err);
+      setLeadOptionStatus({
+        type: 'error',
+        text: 'Failed to update Lead Name option. Please try again.',
+      });
+    } finally {
+      setTogglingLeadOption(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Lead Name Submission ON / OFF */}
+      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-3 lg:col-span-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-base text-white">
+              Lead Name Option: {leadSubmissionEnabled ? 'ON' : 'OFF'}
+            </h3>
+            <p className="text-xs text-zinc-400 mt-1">
+              Turn off to lock the Lead Name option for all Team Leaders and Trainers. When disabled, clicking it displays &ldquo;Currently this option is disabled&rdquo;.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={togglingLeadOption}
+            onClick={handleToggleLeadOptionSettings}
+            className={`min-h-[44px] px-5 py-2.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 disabled:opacity-50 ${
+              leadSubmissionEnabled
+                ? 'bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/30'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500/40'
+            }`}
+          >
+            {togglingLeadOption
+              ? 'Updating...'
+              : leadSubmissionEnabled
+              ? 'Turn OFF Lead Name'
+              : 'Turn ON Lead Name'}
+          </button>
+        </div>
+
+        {leadOptionStatus && (
+          <div
+            className={`text-xs font-medium p-2.5 rounded-lg border flex items-center gap-2 ${
+              leadOptionStatus.type === 'success'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+            }`}
+          >
+            {leadOptionStatus.type === 'success' ? (
+              <CheckCircle2 size={15} />
+            ) : (
+              <AlertTriangle size={15} />
+            )}
+            <span>{leadOptionStatus.text}</span>
+          </div>
+        )}
+      </div>
+
       {/* App Downloads & Red Dot Notification */}
       <AdminDownloadsCard items={appDownloads} redDotEnabled={downloadRedDot} />
 

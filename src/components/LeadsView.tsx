@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Clock,
   Eye,
+  Power,
   Search,
   Trash2,
   UserCheck,
@@ -21,6 +22,7 @@ import {
   onSnapshot,
   OperationType,
   query,
+  setDoc,
   where,
 } from '../lib/firebase';
 import { getDocs, limit, writeBatch } from 'firebase/firestore';
@@ -65,10 +67,17 @@ export async function clearAllLeads(): Promise<number> {
   return totalDeleted;
 }
 
-export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
+export function LeadsView({
+  mode,
+  leadSubmissionEnabled = true,
+}: {
+  mode: 'admin' | 'stl';
+  leadSubmissionEnabled?: boolean;
+}) {
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateKey());
   const [selectedMeeting, setSelectedMeeting] = useState<string>('all');
+  const [togglingSubmission, setTogglingSubmission] = useState<boolean>(false);
 
   useEffect(() => {
     let timerId: number | undefined;
@@ -241,8 +250,83 @@ export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
     });
   }, [selectedDate]);
 
+  const handleToggleLeadSubmission = async () => {
+    if (mode !== 'admin' || togglingSubmission) return;
+    setTogglingSubmission(true);
+    setClearFeedback(null);
+    const nextValue = !leadSubmissionEnabled;
+    try {
+      await setDoc(
+        doc(db, 'settings', 'config'),
+        { leadSubmissionEnabled: nextValue },
+        { merge: true }
+      );
+      setClearFeedback({
+        type: 'success',
+        text: nextValue
+          ? 'Lead Name submission is now ON for all Team Leaders & Trainers.'
+          : 'Lead Name submission is now OFF. Members will see "Currently this option is disabled".',
+      });
+    } catch (error) {
+      setClearFeedback({
+        type: 'error',
+        text: 'Failed to update Lead Name option status. Please try again.',
+      });
+      handleFirestoreError(error, OperationType.UPDATE, 'settings/config');
+    } finally {
+      setTogglingSubmission(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
+      {/* Admin-Only Lead Name Portal ON / OFF Switch */}
+      {mode === 'admin' && (
+        <div className="bg-[#111216] border border-zinc-800 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                leadSubmissionEnabled
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                  : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+              }`}
+            >
+              <Power size={17} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-white truncate">
+                Lead Name Submission: {leadSubmissionEnabled ? 'ON' : 'OFF'}
+              </p>
+              <p className="text-xs text-zinc-400">
+                {leadSubmissionEnabled
+                  ? 'Team Leaders and Trainers can currently submit lead names.'
+                  : 'Disabled — members see "Currently this option is disabled".'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={togglingSubmission}
+            onClick={handleToggleLeadSubmission}
+            className={`min-h-[40px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 ${
+              leadSubmissionEnabled
+                ? 'bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/30'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500/40'
+            }`}
+          >
+            <Power size={14} />
+            <span>
+              {togglingSubmission
+                ? 'Updating...'
+                : leadSubmissionEnabled
+                ? 'Turn OFF'
+                : 'Turn ON'}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Search + Date + Meeting Filters */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
         {/* Search Bar */}

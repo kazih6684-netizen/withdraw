@@ -36,6 +36,7 @@ export default function App() {
   const [appLogoUrl, setAppLogoUrl] = useState<string>('');
   const [appDownloads, setAppDownloads] = useState<AppDownloadItem[]>([]);
   const [downloadRedDot, setDownloadRedDot] = useState<boolean>(false);
+  const [leadSubmissionEnabled, setLeadSubmissionEnabled] = useState<boolean>(true);
   const pwa = usePWAInstall();
   const [showInstallPopup, setShowInstallPopup] = useState(false);
   const [manualInstallOnly, setManualInstallOnly] = useState(false);
@@ -63,6 +64,9 @@ export default function App() {
           if (data.downloadRedDot !== undefined) {
             setDownloadRedDot(Boolean(data.downloadRedDot));
           }
+          if (data.leadSubmissionEnabled !== undefined) {
+            setLeadSubmissionEnabled(Boolean(data.leadSubmissionEnabled));
+          }
         } else {
           setDoc(
             doc(db, 'settings', 'config'),
@@ -72,6 +76,7 @@ export default function App() {
               logoUrl: '',
               appDownloads: [],
               downloadRedDot: false,
+              leadSubmissionEnabled: true,
             },
             { merge: true }
           ).catch(console.error);
@@ -238,6 +243,7 @@ export default function App() {
             onClearAutoUnlock={() => setAutoUnlockMemberId(null)}
             appDownloads={appDownloads}
             downloadRedDot={downloadRedDot}
+            leadSubmissionEnabled={leadSubmissionEnabled}
           />
         )}
         {view === 'admin' && (
@@ -261,6 +267,7 @@ export default function App() {
             onOpenPWAInstall={handleHeaderInstallClick}
             appDownloads={appDownloads}
             downloadRedDot={downloadRedDot}
+            leadSubmissionEnabled={leadSubmissionEnabled}
           />
         )}
       </div>

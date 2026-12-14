@@ -75,6 +75,7 @@ export function UserDashboard({
   onClearAutoUnlock,
   appDownloads = [],
   downloadRedDot = false,
+  leadSubmissionEnabled = true,
 }: {
   user: UserProfile | null;
   onLogout: () => void;
@@ -87,6 +88,7 @@ export function UserDashboard({
   onClearAutoUnlock?: () => void;
   appDownloads?: AppDownloadItem[];
   downloadRedDot?: boolean;
+  leadSubmissionEnabled?: boolean;
 }) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [pinTargetMember, setPinTargetMember] = useState<TeamMember | null>(null);
@@ -907,15 +909,25 @@ export function UserDashboard({
                 className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0">
-                    <UserPlus size={18} />
+                  <div
+                    className={`w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 flex items-center justify-center shrink-0 ${
+                      leadSubmissionEnabled ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {leadSubmissionEnabled ? <UserPlus size={18} /> : <Lock size={17} />}
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="font-semibold text-white text-sm truncate">Lead Name</h4>
-                    <p className="text-xs text-zinc-400 truncate">
-                      {activeMember.defaultMeeting
-                        ? `${formatMeetingLabel(activeMember.defaultMeeting)} · Up to 6 leads`
-                        : 'Select meeting & submit up to 6 leads'}
+                    <p
+                      className={`text-xs truncate ${
+                        leadSubmissionEnabled ? 'text-zinc-400' : 'text-rose-400/90'
+                      }`}
+                    >
+                      {leadSubmissionEnabled
+                        ? activeMember.defaultMeeting
+                          ? `${formatMeetingLabel(activeMember.defaultMeeting)} · Up to 6 leads`
+                          : 'Select meeting & submit up to 6 leads'
+                        : 'Currently disabled by Admin'}
                     </p>
                   </div>
                 </div>
@@ -1045,6 +1057,7 @@ export function UserDashboard({
       {activeModal === 'lead_name' && activeMember && (
         <LeadNameModal
           member={activeMember}
+          enabled={leadSubmissionEnabled}
           onClose={() => setActiveModal('none')}
           onMeetingSaved={(meeting) => {
             setActiveMember((prev) =>

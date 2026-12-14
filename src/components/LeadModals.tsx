@@ -4,6 +4,7 @@ import {
   CalendarCheck2,
   CheckCircle2,
   ChevronDown,
+  Lock,
   Send,
   UserPlus,
   X,
@@ -88,10 +89,12 @@ export function formatLeadDateTime(createdAt: any): {
 
 export function LeadNameModal({
   member,
+  enabled = true,
   onClose,
   onMeetingSaved,
 }: {
   member: TeamMember;
+  enabled?: boolean;
   onClose: () => void;
   onMeetingSaved?: (meeting: string) => void;
 }) {
@@ -144,7 +147,7 @@ export function LeadNameModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || !enabled) return;
 
     if (!selectedMeeting || !MEETING_OPTIONS.includes(selectedMeeting as (typeof MEETING_OPTIONS)[number])) {
       setError('Please select a meeting (Meeting 1 to Meeting 5) before submitting.');
@@ -195,6 +198,38 @@ export function LeadNameModal({
       setSubmitting(false);
     }
   };
+
+  if (!enabled) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div
+          onClick={onClose}
+          className="fixed inset-0 bg-black/80"
+          aria-hidden="true"
+        />
+        <div className="relative w-full max-w-sm bg-[#111216] rounded-2xl border border-zinc-800 p-6 z-10 text-center space-y-4 animate-modal-in">
+          <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-400 flex items-center justify-center mx-auto">
+            <Lock size={22} />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-base font-bold text-white">
+              Currently this option is disabled
+            </h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Lead name submission has been temporarily turned off by the administrator. Please check back later.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full min-h-[44px] py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-xs font-semibold uppercase tracking-wider transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">

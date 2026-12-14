@@ -69,6 +69,7 @@
         "userPin": { "type": "string" },
         "stlPin": { "type": "string", "pattern": "^\\d{4}$" },
         "logoUrl": { "type": "string" },
+        "leadSubmissionEnabled": { "type": "boolean" },
         "downloadRedDot": { "type": "boolean" },
         "appDownloads": {
           "type": "array",
