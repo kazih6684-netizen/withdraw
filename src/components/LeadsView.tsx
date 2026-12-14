@@ -66,9 +66,59 @@ export async function clearAllLeads(): Promise<number> {
 }
 
 export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
-  const todayKey = useMemo(() => getLocalDateKey(), []);
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
+  const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateKey());
   const [selectedMeeting, setSelectedMeeting] = useState<string>('all');
+
+  useEffect(() => {
+    let timerId: number | undefined;
+
+    const syncDate = () => {
+      const latestToday = getLocalDateKey();
+      setTodayKey((prevToday) => {
+        if (latestToday !== prevToday) {
+          setSelectedDate((prevSelected) =>
+            prevSelected === prevToday ? latestToday : prevSelected
+          );
+          return latestToday;
+        }
+        return prevToday;
+      });
+    };
+
+    const scheduleMidnightCheck = () => {
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        1
+      );
+      const msUntilNextDay = Math.max(1000, nextMidnight.getTime() - now.getTime());
+      timerId = window.setTimeout(() => {
+        syncDate();
+        scheduleMidnightCheck();
+      }, msUntilNextDay);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncDate();
+      }
+    };
+
+    scheduleMidnightCheck();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', syncDate);
+
+    return () => {
+      if (timerId !== undefined) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', syncDate);
+    };
+  }, []);
   const [search, setSearch] = useState<string>('');
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -350,28 +400,16 @@ export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
               >
                 <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                   {/* Sequential Number */}
-                  <span
-                    className={`w-8 h-8 rounded-lg font-mono tabular-nums text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 border ${
-                      mode === 'admin'
-                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                        : 'bg-[#09090b] border-zinc-800 text-zinc-300'
-                    }`}
-                  >
+                  <span className="w-8 h-8 rounded-lg bg-[#09090b] border border-zinc-800 text-zinc-300 font-mono tabular-nums text-xs font-semibold flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
                     {idx + 1}
                   </span>
 
                   {/* Lead Name + Date & Time Below */}
                   <div className="min-w-0 flex-1">
-                    {mode === 'admin' ? (
-                      <h4 className="inline-block max-w-full px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 font-bold text-[15px] sm:text-base text-amber-300 leading-snug whitespace-normal break-words">
-                        {lead.leadName}
-                      </h4>
-                    ) : (
-                      <h4 className="font-semibold text-sm sm:text-[15px] text-white leading-snug whitespace-normal break-words">
-                        {lead.leadName}
-                      </h4>
-                    )}
-                    <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-zinc-400 mt-1.5 flex-wrap">
+                    <h4 className="font-bold text-base sm:text-[17px] text-white leading-snug whitespace-normal break-words">
+                      {lead.leadName}
+                    </h4>
+                    <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-zinc-400 mt-1 flex-wrap">
                       <span className="font-mono tabular-nums">{dateStr}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums text-zinc-300">{timeStr}</span>
@@ -456,9 +494,9 @@ export function LeadsView({ mode }: { mode: 'admin' | 'stl' }) {
               </div>
 
               <div className="space-y-3">
-                <div className="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3.5">
-                  <p className="text-[11px] font-medium text-amber-400/80">Lead Name</p>
-                  <p className="text-base font-bold text-amber-300 mt-0.5 whitespace-normal break-words leading-snug">
+                <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-3.5">
+                  <p className="text-[11px] font-medium text-zinc-500">Lead Name</p>
+                  <p className="text-lg font-bold text-white mt-0.5 whitespace-normal break-words leading-snug">
                     {inspectedLead.leadName}
                   </p>
                 </div>
