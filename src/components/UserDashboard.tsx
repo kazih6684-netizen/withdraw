@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Delete,
+  Download,
   FileText,
   Fingerprint,
   History as HistoryIcon,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  UserPlus,
   Users,
   X,
   Zap,
@@ -30,7 +32,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from '../lib/firebase';
-import { FakeInvoice1Data, FakeInvoice2Data, RequestData, TeamMember, UserProfile } from '../types';
+import { AppDownloadItem, FakeInvoice1Data, FakeInvoice2Data, RequestData, TeamMember, UserProfile } from '../types';
 import {
   getMemberLocalCredential,
   isBiometricSupported,
@@ -57,6 +59,8 @@ import {
   FakeInvoice2Modal,
 } from './FakeBookingModals';
 import { HistoryModal } from './HistoryModal';
+import { LeadNameModal } from './LeadModals';
+import { AppDownloadsModal } from './AppDownloadsModal';
 import { getTimestampMs } from '../utils/helpers';
 
 export function UserDashboard({
@@ -69,6 +73,8 @@ export function UserDashboard({
   onOpenPWAInstall,
   autoUnlockMemberId,
   onClearAutoUnlock,
+  appDownloads = [],
+  downloadRedDot = false,
 }: {
   user: UserProfile | null;
   onLogout: () => void;
@@ -79,6 +85,8 @@ export function UserDashboard({
   onOpenPWAInstall: () => void;
   autoUnlockMemberId?: string | null;
   onClearAutoUnlock?: () => void;
+  appDownloads?: AppDownloadItem[];
+  downloadRedDot?: boolean;
 }) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [pinTargetMember, setPinTargetMember] = useState<TeamMember | null>(null);
@@ -107,6 +115,8 @@ export function UserDashboard({
     | 'fake_form_2'
     | 'fake_invoice_1'
     | 'fake_invoice_2'
+    | 'lead_name'
+    | 'downloads'
   >('none');
 
   const [fakeInvoice1Data, setFakeInvoice1Data] = useState<FakeInvoice1Data | null>(null);
@@ -650,14 +660,31 @@ export function UserDashboard({
                   <h3 className="text-base font-bold text-white truncate">{activeMember.name}</h3>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowOptionModal(false)}
-                className="p-1.5 text-zinc-500 hover:text-white rounded-lg transition-colors shrink-0 ml-2"
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('downloads')}
+                  className="relative p-2 bg-[#181a20] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 hover:text-white rounded-lg transition-colors flex items-center justify-center"
+                  title="Downloads & Install"
+                  aria-label="Open downloads"
+                >
+                  <Download size={16} />
+                  {downloadRedDot && (
+                    <span
+                      className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-[#111216]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowOptionModal(false)}
+                  className="p-1.5 text-zinc-500 hover:text-white rounded-lg transition-colors"
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Fingerprint Lock Quick Setup Bar */}
@@ -870,6 +897,33 @@ export function UserDashboard({
                   className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
                 />
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOptionModal(false);
+                  setActiveModal('lead_name');
+                }}
+                className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0">
+                    <UserPlus size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="font-semibold text-white text-sm truncate">Lead Name</h4>
+                    <p className="text-xs text-zinc-400 truncate">
+                      {activeMember.defaultMeeting
+                        ? `${activeMember.defaultMeeting} · Submit up to 5 leads`
+                        : 'Select meeting & submit up to 5 leads'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight
+                  size={17}
+                  className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
+                />
+              </button>
             </div>
           </div>
         </div>
@@ -986,6 +1040,23 @@ export function UserDashboard({
           data={fakeInvoice2Data}
           onClose={() => setActiveModal('none')}
           onBackToOptions={() => setActiveModal('fake_disclaimer')}
+        />
+      )}
+      {activeModal === 'lead_name' && activeMember && (
+        <LeadNameModal
+          member={activeMember}
+          onClose={() => setActiveModal('none')}
+          onMeetingSaved={(meeting) => {
+            setActiveMember((prev) =>
+              prev ? { ...prev, defaultMeeting: meeting } : prev
+            );
+          }}
+        />
+      )}
+      {activeModal === 'downloads' && (
+        <AppDownloadsModal
+          items={appDownloads}
+          onClose={() => setActiveModal('none')}
         />
       )}
     </div>

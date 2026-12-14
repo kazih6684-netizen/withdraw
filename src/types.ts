@@ -18,7 +18,26 @@ export interface TeamMember {
   fingerprintCredentialId?: string;
   fingerprintDevice?: string;
   fingerprintSetupAt?: any;
+  defaultMeeting?: string;
   addedAt: any;
+}
+
+export interface LeadRecord {
+  id: string;
+  leadName: string;
+  meeting: string;
+  dateKey: string;
+  senderId: string;
+  senderName: string;
+  senderRole: 'leader' | 'trainer';
+  createdAt: any;
+}
+
+export interface AppDownloadItem {
+  id: string;
+  title: string;
+  url: string;
+  createdAt: number;
 }
 
 export interface RequestData {

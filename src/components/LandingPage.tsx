@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  ClipboardList,
   Delete,
   Fingerprint,
   ShieldCheck,
@@ -18,16 +19,20 @@ import { FormalVerificationOverlay } from './FormalLoader';
 
 export function LandingPage({
   onEnter,
+  onSTLLogin,
   onAdminLogin,
   userPinConfig,
+  stlPinConfig = '5678',
   appLogoUrl,
 }: {
   onEnter: (memberId?: string) => void;
+  onSTLLogin: () => void;
   onAdminLogin: () => void;
   userPinConfig: string;
+  stlPinConfig?: string;
   appLogoUrl?: string;
 }) {
-  const [loginMode, setLoginMode] = useState<'user' | 'admin'>('user');
+  const [loginMode, setLoginMode] = useState<'user' | 'stl' | 'admin'>('user');
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -35,7 +40,12 @@ export function LandingPage({
   const [biometricLoading, setBiometricLoading] = useState(false);
   const [biometricMessage, setBiometricMessage] = useState<string | null>(null);
 
-  const expectedLength = loginMode === 'admin' ? 6 : userPinConfig?.length || 4;
+  const expectedLength =
+    loginMode === 'admin'
+      ? 6
+      : loginMode === 'stl'
+      ? stlPinConfig?.length || 4
+      : userPinConfig?.length || 4;
 
   const triggerSuccess = (callback: () => void, subtitle?: string) => {
     setIsSuccess(true);
@@ -82,6 +92,12 @@ export function LandingPage({
         } else if (newPin.length >= 6) {
           triggerError();
         }
+      } else if (loginMode === 'stl') {
+        if (newPin === stlPinConfig) {
+          triggerSuccess(onSTLLogin, 'Loading STL Portal...');
+        } else if (newPin.length >= expectedLength) {
+          triggerError();
+        }
       } else {
         if (newPin === userPinConfig) {
           triggerSuccess(onEnter);
@@ -99,6 +115,12 @@ export function LandingPage({
     if (loginMode === 'admin') {
       if (pin === '212650') {
         triggerSuccess(onAdminLogin);
+      } else {
+        triggerError();
+      }
+    } else if (loginMode === 'stl') {
+      if (pin === stlPinConfig) {
+        triggerSuccess(onSTLLogin, 'Loading STL Portal...');
       } else {
         triggerError();
       }
@@ -125,9 +147,9 @@ export function LandingPage({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pin, loginMode, isSuccess, userPinConfig, expectedLength]);
+  }, [pin, loginMode, isSuccess, userPinConfig, stlPinConfig, expectedLength]);
 
-  const switchMode = (mode: 'user' | 'admin') => {
+  const switchMode = (mode: 'user' | 'stl' | 'admin') => {
     if (isSuccess || biometricLoading) return;
     setLoginMode(mode);
     setPin('');
@@ -136,7 +158,7 @@ export function LandingPage({
   };
 
   const handleFingerprintLogin = async () => {
-    if (isSuccess || biometricLoading) return;
+    if (isSuccess || biometricLoading || loginMode === 'stl') return;
     setError(false);
     setBiometricMessage(null);
     setBiometricLoading(true);
@@ -176,7 +198,8 @@ export function LandingPage({
     }
   };
 
-  const hasLocalPasskey = getLocalCredentialsForMode(loginMode).length > 0;
+  const hasLocalPasskey =
+    loginMode === 'stl' ? false : getLocalCredentialsForMode(loginMode).length > 0;
   const biometricSupported = isBiometricSupported();
 
   return (
@@ -208,37 +231,54 @@ export function LandingPage({
             title="Verification Successful"
             subtitle={
               successSubtitle ||
-              (loginMode === 'admin' ? 'Loading Admin Workspace...' : 'Loading User Portal...')
+              (loginMode === 'admin'
+                ? 'Loading Admin Workspace...'
+                : loginMode === 'stl'
+                ? 'Loading STL Portal...'
+                : 'Loading User Portal...')
             }
           />
         )}
 
-        {/* Segmented Mode Switcher */}
-        <div className="grid grid-cols-2 p-1 bg-[#09090b] border border-zinc-800 rounded-xl gap-1">
+        {/* Segmented Mode Switcher: User Portal | STL | Admin */}
+        <div className="grid grid-cols-3 p-1 bg-[#09090b] border border-zinc-800 rounded-xl gap-1">
           <button
             type="button"
             onClick={() => switchMode('user')}
-            className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+            className={`min-h-[40px] px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
               loginMode === 'user'
                 ? 'bg-zinc-100 text-zinc-950'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <UserIcon size={14} />
-            <span>User Portal</span>
+            <UserIcon size={13} className="shrink-0" />
+            <span>User</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => switchMode('stl')}
+            className={`min-h-[40px] px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+              loginMode === 'stl'
+                ? 'bg-emerald-600 text-white'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <ClipboardList size={13} className="shrink-0" />
+            <span>STL</span>
           </button>
 
           <button
             type="button"
             onClick={() => switchMode('admin')}
-            className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+            className={`min-h-[40px] px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
               loginMode === 'admin'
                 ? 'bg-indigo-600 text-white'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <ShieldCheck size={14} />
-            <span>Admin Access</span>
+            <ShieldCheck size={13} className="shrink-0" />
+            <span>Admin</span>
           </button>
         </div>
 
@@ -246,11 +286,17 @@ export function LandingPage({
         <form onSubmit={handleAuth} className="flex flex-col gap-3">
           <div className="text-center">
             <h2 className="text-sm font-semibold text-white">
-              {loginMode === 'admin' ? 'Admin Passcode' : 'User Access PIN'}
+              {loginMode === 'admin'
+                ? 'Admin Passcode'
+                : loginMode === 'stl'
+                ? 'STL Access PIN'
+                : 'User Access PIN'}
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
               {loginMode === 'admin'
                 ? 'Enter 6-digit administrator code'
+                : loginMode === 'stl'
+                ? `Enter ${expectedLength}-digit STL code`
                 : `Enter ${expectedLength}-digit access code`}
             </p>
           </div>
@@ -365,14 +411,22 @@ export function LandingPage({
               className={`flex-1 min-h-[44px] h-11 sm:h-12 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed ${
                 loginMode === 'admin'
                   ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                  : loginMode === 'stl'
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                   : 'bg-white hover:bg-zinc-200 text-zinc-950'
               }`}
             >
               <CheckCircle2 size={16} />
-              <span>{loginMode === 'admin' ? 'Sign In as Admin' : 'Sign In to Portal'}</span>
+              <span>
+                {loginMode === 'admin'
+                  ? 'Sign In as Admin'
+                  : loginMode === 'stl'
+                  ? 'Sign In to STL'
+                  : 'Sign In to Portal'}
+              </span>
             </button>
 
-            {biometricSupported && (
+            {biometricSupported && loginMode !== 'stl' && (
               <button
                 type="button"
                 onClick={handleFingerprintLogin}

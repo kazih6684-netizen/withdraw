@@ -14,16 +14,17 @@ import {
   setDoc,
   signOut,
 } from './lib/firebase';
-import { RequestData, UserProfile } from './types';
+import { AppDownloadItem, RequestData, UserProfile } from './types';
 import { LandingPage } from './components/LandingPage';
 import { UserDashboard } from './components/UserDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
+import { STLDashboard } from './components/STLDashboard';
 import { OfflineIndicator, PWAInstallModal } from './components/PWAInstallModal';
 import { FormalSplashLoader } from './components/FormalLoader';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
 export default function App() {
-  const [view, setView] = useState<'landing' | 'user' | 'admin'>('landing');
+  const [view, setView] = useState<'landing' | 'user' | 'stl' | 'admin'>('landing');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [notifications, setNotifications] = useState<RequestData[]>([]);
@@ -31,7 +32,10 @@ export default function App() {
   const [isAdminSession, setIsAdminSession] = useState(false);
   const [autoUnlockMemberId, setAutoUnlockMemberId] = useState<string | null>(null);
   const [userPinConfig, setUserPinConfig] = useState<string>('1234');
+  const [stlPinConfig, setStlPinConfig] = useState<string>('5678');
   const [appLogoUrl, setAppLogoUrl] = useState<string>('');
+  const [appDownloads, setAppDownloads] = useState<AppDownloadItem[]>([]);
+  const [downloadRedDot, setDownloadRedDot] = useState<boolean>(false);
   const pwa = usePWAInstall();
   const [showInstallPopup, setShowInstallPopup] = useState(false);
   const [manualInstallOnly, setManualInstallOnly] = useState(false);
@@ -49,11 +53,26 @@ export default function App() {
         if (snap.exists()) {
           const data = snap.data();
           if (data.userPin) setUserPinConfig(data.userPin);
+          if (data.stlPin) setStlPinConfig(data.stlPin);
           if (data.logoUrl !== undefined) setAppLogoUrl(data.logoUrl);
+          if (Array.isArray(data.appDownloads)) {
+            setAppDownloads(data.appDownloads);
+          } else {
+            setAppDownloads([]);
+          }
+          if (data.downloadRedDot !== undefined) {
+            setDownloadRedDot(Boolean(data.downloadRedDot));
+          }
         } else {
           setDoc(
             doc(db, 'settings', 'config'),
-            { userPin: '1234', logoUrl: '' },
+            {
+              userPin: '1234',
+              stlPin: '5678',
+              logoUrl: '',
+              appDownloads: [],
+              downloadRedDot: false,
+            },
             { merge: true }
           ).catch(console.error);
         }
@@ -64,9 +83,16 @@ export default function App() {
     );
 
     const savedAdmin = localStorage.getItem('unity_admin_session');
+    const savedSTL = localStorage.getItem('unity_stl_session');
     if (savedAdmin === 'true') {
       setIsAdminSession(true);
       setView('admin');
+      if (!pwa.isInstalled) {
+        setManualInstallOnly(false);
+        setShowInstallPopup(true);
+      }
+    } else if (savedSTL === 'true') {
+      setView('stl');
       if (!pwa.isInstalled) {
         setManualInstallOnly(false);
         setShowInstallPopup(true);
@@ -119,7 +145,20 @@ export default function App() {
     setAutoUnlockMemberId(null);
     setIsAdminSession(true);
     localStorage.setItem('unity_admin_session', 'true');
+    localStorage.removeItem('unity_stl_session');
     setView('admin');
+    if (!pwa.isInstalled) {
+      setManualInstallOnly(false);
+      setShowInstallPopup(true);
+    }
+  };
+
+  const handleSTLAuthSuccess = () => {
+    setAutoUnlockMemberId(null);
+    setIsAdminSession(false);
+    localStorage.removeItem('unity_admin_session');
+    localStorage.setItem('unity_stl_session', 'true');
+    setView('stl');
     if (!pwa.isInstalled) {
       setManualInstallOnly(false);
       setShowInstallPopup(true);
@@ -151,6 +190,7 @@ export default function App() {
     setAutoUnlockMemberId(null);
     setShowInstallPopup(false);
     localStorage.removeItem('unity_admin_session');
+    localStorage.removeItem('unity_stl_session');
     setView('landing');
   };
 
@@ -170,9 +210,19 @@ export default function App() {
         {view === 'landing' && (
           <LandingPage
             onEnter={handleEnterAsGuest}
+            onSTLLogin={handleSTLAuthSuccess}
             onAdminLogin={handleAdminAuthSuccess}
             userPinConfig={userPinConfig}
+            stlPinConfig={stlPinConfig}
             appLogoUrl={appLogoUrl}
+          />
+        )}
+        {view === 'stl' && (
+          <STLDashboard
+            onLogout={handleLogout}
+            appLogoUrl={appLogoUrl}
+            isPWAInstalled={pwa.isStandalone}
+            onOpenPWAInstall={handleHeaderInstallClick}
           />
         )}
         {view === 'user' && (
@@ -186,6 +236,8 @@ export default function App() {
             onOpenPWAInstall={handleHeaderInstallClick}
             autoUnlockMemberId={autoUnlockMemberId}
             onClearAutoUnlock={() => setAutoUnlockMemberId(null)}
+            appDownloads={appDownloads}
+            downloadRedDot={downloadRedDot}
           />
         )}
         {view === 'admin' && (
@@ -207,6 +259,8 @@ export default function App() {
             appLogoUrl={appLogoUrl}
             isPWAInstalled={pwa.isStandalone}
             onOpenPWAInstall={handleHeaderInstallClick}
+            appDownloads={appDownloads}
+            downloadRedDot={downloadRedDot}
           />
         )}
       </div>

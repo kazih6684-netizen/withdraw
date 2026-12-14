@@ -24,9 +24,25 @@
         "fingerprintCredentialId": { "type": "string" },
         "fingerprintDevice": { "type": "string" },
         "fingerprintSetupAt": { "type": "string", "format": "date-time" },
+        "defaultMeeting": { "type": "string", "enum": ["Meeting 1", "Meeting 2", "Meeting 3", "Meeting 4", "Meeting 5"] },
         "addedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "role"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "A daily lead name entry submitted by a team leader or trainer for a selected meeting",
+      "type": "object",
+      "properties": {
+        "leadName": { "type": "string", "maxLength": 120 },
+        "meeting": { "type": "string", "enum": ["Meeting 1", "Meeting 2", "Meeting 3", "Meeting 4", "Meeting 5"] },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["leader", "trainer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["leadName", "meeting", "dateKey", "senderId", "senderName", "senderRole"]
     },
     "Request": {
       "title": "Request",
@@ -44,6 +60,31 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderName", "recipientName", "amount", "status"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Global application configuration including PINs, branding, and downloadable app links",
+      "type": "object",
+      "properties": {
+        "userPin": { "type": "string" },
+        "stlPin": { "type": "string", "pattern": "^\\d{4}$" },
+        "logoUrl": { "type": "string" },
+        "downloadRedDot": { "type": "boolean" },
+        "appDownloads": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string", "maxLength": 80 },
+              "url": { "type": "string", "maxLength": 500 },
+              "createdAt": { "type": "number" }
+            },
+            "required": ["id", "title", "url", "createdAt"]
+          }
+        }
+      }
     }
   },
   "firestore": {
@@ -58,6 +99,14 @@
     "/requests/{requestId}": {
       "schema": "Request",
       "description": "Requests history and pending queue"
+    },
+    "/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Daily submitted lead names linked to meetings and submitter accounts"
+    },
+    "/settings/{configId}": {
+      "schema": "Settings",
+      "description": "Portal configuration, PINs, branding, and Google Drive download items"
     }
   }
 }

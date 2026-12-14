@@ -41,12 +41,14 @@ import {
   setDoc,
   updateDoc,
 } from '../lib/firebase';
-import { RequestData, TeamMember, UserProfile } from '../types';
+import { AppDownloadItem, RequestData, TeamMember, UserProfile } from '../types';
 import { TRANSLATIONS } from '../constants';
 import { MemberDesignBadge } from './MemberDesignBadge';
 import { PWAInstallButton } from './PWAInstallModal';
 import { CountdownTimer, StatusBadge } from './SharedUI';
 import { compressAndConvertToBase64, formatBDT, getTimestampMs } from '../utils/helpers';
+import { clearAllLeads, LeadsView } from './LeadsView';
+import { AdminDownloadsCard } from './AppDownloadsModal';
 import {
   getAdminLocalCredential,
   isBiometricSupported,
@@ -65,6 +67,8 @@ export function AdminDashboard({
   appLogoUrl,
   isPWAInstalled,
   onOpenPWAInstall,
+  appDownloads = [],
+  downloadRedDot = false,
 }: {
   user: UserProfile;
   onLogout: () => void;
@@ -75,9 +79,11 @@ export function AdminDashboard({
   appLogoUrl?: string;
   isPWAInstalled: boolean;
   onOpenPWAInstall: () => void;
+  appDownloads?: AppDownloadItem[];
+  downloadRedDot?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<
-    'seat_booking' | 'sure_shot' | 'withdraw' | 'members' | 'settings'
+    'seat_booking' | 'sure_shot' | 'withdraw' | 'leads' | 'members' | 'settings'
   >('seat_booking');
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [showAddMember, setShowAddMember] = useState(false);
@@ -158,12 +164,13 @@ export function AdminDashboard({
       </header>
 
       {/* Navigation Tabs */}
-      <nav className="grid grid-cols-5 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
+      <nav className="grid grid-cols-3 sm:grid-cols-6 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
         {(
           [
             { id: 'seat_booking', label: 'Seat Book' },
             { id: 'sure_shot', label: 'Sure Shot' },
             { id: 'withdraw', label: 'Withdraw' },
+            { id: 'leads', label: 'Leads' },
             { id: 'members', label: 'Members' },
             { id: 'settings', label: 'Settings' },
           ] as const
@@ -188,6 +195,7 @@ export function AdminDashboard({
         {activeTab === 'seat_booking' && <AdminRequestsView requestType="seat_booking" />}
         {activeTab === 'sure_shot' && <AdminSureShotView />}
         {activeTab === 'withdraw' && <AdminRequestsView requestType="withdraw" />}
+        {activeTab === 'leads' && <LeadsView mode="admin" />}
 
         {activeTab === 'members' && (() => {
           const roleMembers = members.filter((m) => m.role === memberTab);
@@ -393,7 +401,12 @@ export function AdminDashboard({
         })()}
 
         {activeTab === 'settings' && (
-          <AdminSettingsView requests={notifications} initialLogoUrl={appLogoUrl} />
+          <AdminSettingsView
+            requests={notifications}
+            initialLogoUrl={appLogoUrl}
+            appDownloads={appDownloads}
+            downloadRedDot={downloadRedDot}
+          />
         )}
       </div>
 
@@ -1192,17 +1205,32 @@ function AdminRequestsView({ requestType }: { requestType: 'seat_booking' | 'wit
 function AdminSettingsView({
   requests,
   initialLogoUrl,
+  appDownloads,
+  downloadRedDot,
 }: {
   requests?: RequestData[];
   initialLogoUrl?: string;
+  appDownloads: AppDownloadItem[];
+  downloadRedDot: boolean;
 }) {
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [pinSuccess, setPinSuccess] = useState(false);
   const [pinError, setPinError] = useState('');
 
+  const [stlPin, setStlPin] = useState('5678');
+  const [stlLoading, setStlLoading] = useState(false);
+  const [stlSuccess, setStlSuccess] = useState(false);
+  const [stlError, setStlError] = useState('');
+
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [clearingLeads, setClearingLeads] = useState(false);
+  const [confirmClearLeads, setConfirmClearLeads] = useState(false);
+  const [clearLeadsStatus, setClearLeadsStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const [currentLogoUrl, setCurrentLogoUrl] = useState<string>(initialLogoUrl || '');
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -1225,6 +1253,7 @@ function AdminSettingsView({
         if (snap.exists()) {
           const data = snap.data();
           if (data.userPin) setPin(data.userPin);
+          if (data.stlPin) setStlPin(data.stlPin);
           if (data.logoUrl !== undefined) setCurrentLogoUrl(data.logoUrl);
           if (data.adminFingerprintEnabled !== undefined) {
             setAdminFingerprintEnabled(Boolean(data.adminFingerprintEnabled));
@@ -1367,6 +1396,28 @@ function AdminSettingsView({
     }
   };
 
+  const handleSaveStlPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = stlPin.replace(/\D/g, '').slice(0, 4);
+    if (cleaned.length !== 4) {
+      setStlError('STL PIN must be exactly 4 digits.');
+      return;
+    }
+    setStlLoading(true);
+    setStlError('');
+    try {
+      await setDoc(doc(db, 'settings', 'config'), { stlPin: cleaned }, { merge: true });
+      setStlPin(cleaned);
+      setStlSuccess(true);
+      setTimeout(() => setStlSuccess(false), 2500);
+    } catch (err: any) {
+      console.error(err);
+      setStlError(err?.message || 'Failed to update STL PIN.');
+    } finally {
+      setStlLoading(false);
+    }
+  };
+
   const handleClearAllHistory = async () => {
     setClearing(true);
     try {
@@ -1383,8 +1434,32 @@ function AdminSettingsView({
     }
   };
 
+  const handleClearAllLeadsSettings = async () => {
+    setClearingLeads(true);
+    setClearLeadsStatus(null);
+    try {
+      const deletedCount = await clearAllLeads();
+      setConfirmClearLeads(false);
+      setClearLeadsStatus({
+        type: 'success',
+        text: `Cleared all ${deletedCount} ${deletedCount === 1 ? 'lead' : 'leads'} across all dates.`,
+      });
+    } catch (err) {
+      console.error(err);
+      setClearLeadsStatus({
+        type: 'error',
+        text: 'Failed to clear lead names. Please try again.',
+      });
+    } finally {
+      setClearingLeads(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* App Downloads & Red Dot Notification */}
+      <AdminDownloadsCard items={appDownloads} redDotEnabled={downloadRedDot} />
+
       {/* App Logo Customization */}
       <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4">
         <div>
@@ -1500,6 +1575,47 @@ function AdminSettingsView({
             )}
           </button>
         </form>
+      </div>
+
+      {/* STL Access PIN (4-Digit) */}
+      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4 lg:col-span-2">
+        <div>
+          <h3 className="font-bold text-base text-white">STL Portal Access PIN (4-Digit)</h3>
+          <p className="text-xs text-zinc-400 mt-1">
+            Set the 4-digit passcode used in the middle STL tab on the login screen. STL users can search and view daily lead names without seeing who submitted them.
+          </p>
+        </div>
+        <form onSubmit={handleSaveStlPin} className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={4}
+            value={stlPin}
+            onChange={(e) => {
+              setStlError('');
+              setStlPin(e.target.value.replace(/\D/g, '').slice(0, 4));
+            }}
+            placeholder="e.g. 5678"
+            className="flex-1 min-h-[48px] bg-[#09090b] border border-zinc-800 focus:border-emerald-500 rounded-xl py-3 px-4 text-lg tracking-widest font-mono tabular-nums text-white focus:outline-none transition-colors"
+          />
+          <button
+            type="submit"
+            disabled={stlLoading || stlPin.length !== 4}
+            className="sm:w-52 min-h-[48px] py-2.5 px-5 bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors rounded-xl font-semibold flex items-center justify-center gap-2 text-xs uppercase tracking-wider shrink-0"
+          >
+            {stlLoading ? (
+              'Saving...'
+            ) : stlSuccess ? (
+              <>
+                <CheckCircle2 size={16} />
+                <span>Saved</span>
+              </>
+            ) : (
+              'Save STL PIN'
+            )}
+          </button>
+        </form>
+        {stlError && <p className="text-xs text-rose-400">{stlError}</p>}
       </div>
 
       {/* Admin Fingerprint Lock */}
@@ -1649,6 +1765,70 @@ function AdminSettingsView({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Clear All Lead Names */}
+      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-rose-500/25 space-y-4 lg:col-span-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-base text-rose-400">Clear All Lead Names</h3>
+            <p className="text-xs text-zinc-400 mt-1">
+              Permanently delete all submitted lead names across every date from Admin, STL, and member Lead History.
+            </p>
+          </div>
+
+          {!confirmClearLeads ? (
+            <button
+              type="button"
+              onClick={() => {
+                setClearLeadsStatus(null);
+                setConfirmClearLeads(true);
+              }}
+              disabled={clearingLeads}
+              className="min-h-[44px] px-4 py-2.5 bg-rose-500/10 text-rose-400 hover:bg-rose-600 hover:text-white border border-rose-500/30 disabled:opacity-40 transition-colors rounded-xl font-semibold text-xs flex items-center justify-center gap-2 shrink-0"
+            >
+              <Trash2 size={15} />
+              <span>Clear All Leads</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={clearingLeads}
+                onClick={() => setConfirmClearLeads(false)}
+                className="min-h-[40px] px-3.5 py-2 bg-[#181a20] hover:bg-zinc-800 border border-zinc-800 text-zinc-300 rounded-xl text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={clearingLeads}
+                onClick={handleClearAllLeadsSettings}
+                className="min-h-[40px] px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Trash2 size={14} />
+                <span>{clearingLeads ? 'Clearing...' : 'Confirm Delete All'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {clearLeadsStatus && (
+          <div
+            className={`text-xs font-medium p-2.5 rounded-lg border flex items-center gap-2 ${
+              clearLeadsStatus.type === 'success'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+            }`}
+          >
+            {clearLeadsStatus.type === 'success' ? (
+              <CheckCircle2 size={15} />
+            ) : (
+              <AlertTriangle size={15} />
+            )}
+            <span>{clearLeadsStatus.text}</span>
+          </div>
+        )}
       </div>
     </div>
   );
