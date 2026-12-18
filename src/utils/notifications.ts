@@ -65,11 +65,13 @@ export async function enableBackgroundAccess(): Promise<{
     }
   }
 
-  try {
-    const reg = await ensureServiceWorkerRegistration(4500);
-    serviceWorkerReady = Boolean(reg);
-  } catch {
-    serviceWorkerReady = false;
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      serviceWorkerReady = Boolean(reg);
+    } catch {
+      serviceWorkerReady = false;
+    }
   }
 
   return { persistedStorage, serviceWorkerReady };
@@ -120,90 +122,20 @@ export function isWebPushSupported(): boolean {
   );
 }
 
-export function isInsideEmbeddedFrame(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.self !== window.top;
-  } catch {
-    return true;
-  }
-}
-
-async function ensureServiceWorkerRegistration(
-  timeoutMs = 10000
-): Promise<ServiceWorkerRegistration | null> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
-
-  let existing = await navigator.serviceWorker.getRegistration('/');
-  const activeUrl =
-    existing?.active?.scriptURL ||
-    existing?.installing?.scriptURL ||
-    existing?.waiting?.scriptURL ||
-    '';
-
-  if (!existing || activeUrl.includes('dev-sw.js')) {
-    existing = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-  }
-
-  if (existing.active) {
-    return existing;
-  }
-
-  const readyPromise = navigator.serviceWorker.ready;
-  const timeoutPromise = new Promise<ServiceWorkerRegistration | null>((resolve) => {
-    window.setTimeout(() => resolve(existing || null), timeoutMs);
-  });
-
-  const resolved = await Promise.race([readyPromise, timeoutPromise]);
-  return resolved || existing || null;
-}
-
-export interface PushSyncResult {
-  ok: boolean;
-  error?: string;
-}
-
-export async function subscribeDeviceToWebPush(
-  target: PushTargetIdentity
-): Promise<PushSyncResult> {
-  if (!isWebPushSupported()) {
-    return {
-      ok: false,
-      error: 'Push notifications are not supported in this browser.',
-    };
-  }
-  if (getNotificationPermission() !== 'granted') {
-    return {
-      ok: false,
-      error: 'Notification permission is not granted yet.',
-    };
-  }
-  if (target.role === 'member' && !target.memberId) {
-    return {
-      ok: false,
-      error: 'Select and unlock a member account first.',
-    };
-  }
+export async function subscribeDeviceToWebPush(target: PushTargetIdentity): Promise<boolean> {
+  if (!isWebPushSupported()) return false;
+  if (getNotificationPermission() !== 'granted') return false;
+  if (target.role === 'member' && !target.memberId) return false;
 
   try {
-    const reg = await ensureServiceWorkerRegistration();
-    if (!reg || !reg.pushManager) {
-      return {
-        ok: false,
-        error: isInsideEmbeddedFrame()
-          ? 'Open this app directly in Chrome/Safari (not inside a preview frame) to activate background push.'
-          : 'Background service worker is not active yet. Reload once and try again.',
-      };
-    }
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg || !reg.pushManager) return false;
 
     const keyRes = await fetch('/api/push/vapid-public-key');
-    if (!keyRes.ok) {
-      return { ok: false, error: `Push server key unavailable (${keyRes.status}).` };
-    }
+    if (!keyRes.ok) return false;
     const keyJson = (await keyRes.json()) as { publicKey?: string };
     const publicKey = keyJson.publicKey;
-    if (!publicKey) {
-      return { ok: false, error: 'Missing push public key from server.' };
-    }
+    if (!publicKey) return false;
 
     const appServerKey = urlBase64ToUint8Array(publicKey);
     let subscription = await reg.pushManager.getSubscription();
@@ -241,79 +173,21 @@ export async function subscribeDeviceToWebPush(
       }),
     });
 
-    if (!saveRes.ok) {
-      const errData = (await saveRes.json().catch(() => ({}))) as { error?: string };
-      return {
-        ok: false,
-        error: errData.error || `Server failed to save push subscription (${saveRes.status}).`,
-      };
-    }
-
-    return { ok: true };
-  } catch (err: unknown) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : 'Could not register push subscription on this device.';
-    return {
-      ok: false,
-      error: isInsideEmbeddedFrame()
-        ? 'Open this app directly in Chrome/Safari or install it to your Home Screen to enable closed-app alerts.'
-        : message,
-    };
-  }
-}
-
-export async function sendTestWebPush(
-  target?: PushTargetIdentity | null
-): Promise<PushSyncResult> {
-  if (!isWebPushSupported()) {
-    return { ok: false, error: 'Push notifications are not supported here.' };
-  }
-  if (getNotificationPermission() !== 'granted') {
-    return { ok: false, error: 'Allow Notifications first before testing.' };
-  }
-
-  try {
-    if (target) {
-      const syncResult = await subscribeDeviceToWebPush(target);
-      if (!syncResult.ok) return syncResult;
-    }
-
-    const reg = await ensureServiceWorkerRegistration();
-    const sub = await reg?.pushManager?.getSubscription();
-    if (!sub) {
-      return { ok: false, error: 'Device is not subscribed to push notifications yet.' };
-    }
-
-    const res = await fetch('/api/push/test', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subscription: sub.toJSON() }),
-    });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-      return { ok: false, error: errJson.error || `Test push failed (${res.status}).` };
-    }
-    return { ok: true };
-  } catch (err: unknown) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Test push failed.',
-    };
+    return saveRes.ok;
+  } catch {
+    return false;
   }
 }
 
 export async function unsubscribeDeviceFromWebPush(): Promise<void> {
   if (!isWebPushSupported()) return;
   try {
-    const reg = await navigator.serviceWorker.getRegistration('/');
+    const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager?.getSubscription();
     if (!sub) return;
     await fetch('/api/push/unsubscribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
       body: JSON.stringify({ endpoint: sub.endpoint }),
     }).catch(() => {});
   } catch {
@@ -331,7 +205,6 @@ export async function sendPushToAdmin(params: {
     await fetch('/api/push/notify-admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
       body: JSON.stringify(params),
     });
   } catch {
@@ -351,7 +224,6 @@ export async function sendPushToMember(params: {
     await fetch('/api/push/notify-member', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
       body: JSON.stringify(params),
     });
   } catch {

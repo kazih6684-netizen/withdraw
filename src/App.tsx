@@ -104,20 +104,18 @@ export default function App() {
   const [showInstallPopup, setShowInstallPopup] = useState(false);
   const [manualInstallOnly, setManualInstallOnly] = useState(false);
   const [showPermissionModal, setShowPermissionModal] = useState(false);
-  const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
-  const [pushError, setPushError] = useState<string | null>(null);
+  const [alertsReady, setAlertsReady] = useState<boolean>(
+    () => getNotificationPermission() === 'granted' && getBackgroundPermissionEnabled()
+  );
   const [liveAlerts, setLiveAlerts] = useState<LiveAlertBannerItem[]>([]);
 
   const adminInitialLoadDoneRef = useRef(false);
   const memberInitialLoadDoneRef = useRef<string | null>(null);
 
-  const alertsReady =
-    getNotificationPermission() === 'granted' &&
-    getBackgroundPermissionEnabled() &&
-    pushSubscribed;
-
   const refreshAlertsReady = useCallback(() => {
-    setPushError((prev) => (getNotificationPermission() === 'granted' ? prev : null));
+    setAlertsReady(
+      getNotificationPermission() === 'granted' && getBackgroundPermissionEnabled()
+    );
   }, []);
 
   const pushLiveAlert = useCallback(
@@ -135,14 +133,13 @@ export default function App() {
     (currentView: 'landing' | 'user' | 'stl' | 'admin', installOpen: boolean) => {
       if (currentView === 'landing' || currentView === 'stl' || installOpen) return;
       const ready =
-        getNotificationPermission() === 'granted' &&
-        getBackgroundPermissionEnabled() &&
-        pushSubscribed;
+        getNotificationPermission() === 'granted' && getBackgroundPermissionEnabled();
+      setAlertsReady(ready);
       if (!ready && !hasDismissedPermissionPrompt()) {
         setShowPermissionModal(true);
       }
     },
-    [pushSubscribed]
+    []
   );
 
   useEffect(() => {
@@ -478,60 +475,14 @@ export default function App() {
     : null;
 
   useEffect(() => {
-    if (!currentPushTarget) {
-      setPushSubscribed(false);
-      setPushError(null);
-      return;
-    }
-
-    if (getNotificationPermission() !== 'granted') {
-      setPushSubscribed(false);
-      return;
-    }
-
-    let cancelled = false;
-    let retryTimer: number | undefined;
-
-    const attemptSync = async (attempt = 0) => {
-      if (cancelled) return;
-      const res = await subscribeDeviceToWebPush(currentPushTarget);
-      if (cancelled) return;
-      setPushSubscribed(res.ok);
-      setPushError(res.ok ? null : res.error || null);
-
-      if (!res.ok && attempt < 2) {
-        retryTimer = window.setTimeout(() => {
-          void attemptSync(attempt + 1);
-        }, attempt === 0 ? 2500 : 7000);
-      } else if (!res.ok && !hasDismissedPermissionPrompt() && !showInstallPopup) {
-        setShowPermissionModal(true);
-      }
-    };
-
-    void attemptSync(0);
-
-    const handleVisibilityOrOnline = () => {
-      if (document.visibilityState === 'visible') {
-        void attemptSync(2);
-      }
-    };
-
-    window.addEventListener('focus', handleVisibilityOrOnline);
-    window.addEventListener('online', handleVisibilityOrOnline);
-    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
-
-    return () => {
-      cancelled = true;
-      if (retryTimer) window.clearTimeout(retryTimer);
-      window.removeEventListener('focus', handleVisibilityOrOnline);
-      window.removeEventListener('online', handleVisibilityOrOnline);
-      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
-    };
+    if (!currentPushTarget) return;
+    if (getNotificationPermission() !== 'granted') return;
+    void subscribeDeviceToWebPush(currentPushTarget);
   }, [
+    alertsReady,
     currentPushTarget?.role,
     currentPushTarget?.memberId,
     currentPushTarget?.memberName,
-    showInstallPopup,
   ]);
 
   const handleActiveMemberChange = useCallback((member: TeamMember | null) => {
@@ -761,18 +712,12 @@ export default function App() {
           }
           isStandalone={pwa.isStandalone}
           pushTarget={currentPushTarget}
-          pushSynced={pushSubscribed}
-          pushError={pushError}
           onClose={() => {
             markPermissionPromptDismissed();
             setShowPermissionModal(false);
             refreshAlertsReady();
           }}
           onPermissionsUpdated={refreshAlertsReady}
-          onPushSyncResult={(ok, err) => {
-            setPushSubscribed(ok);
-            setPushError(ok ? null : err || null);
-          }}
         />
       )}
 

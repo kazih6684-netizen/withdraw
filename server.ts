@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
-import http from 'http';
 import path from 'path';
 import express from 'express';
 import type { Request, Response } from 'express';
@@ -451,125 +450,10 @@ async function startServer() {
     }
   });
 
-  app.post('/api/push/test', async (req: Request, res: Response) => {
-    try {
-      const body = req.body as Record<string, unknown> | undefined;
-      const sub = body?.subscription as
-        | { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }
-        | undefined;
-      const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint.trim() : '';
-      const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh.trim() : '';
-      const auth = typeof sub?.keys?.auth === 'string' ? sub.keys.auth.trim() : '';
-
-      if (!isValidPushEndpoint(endpoint) || !p256dh || !auth) {
-        res.status(400).json({ error: 'Valid push subscription is required for test push.' });
-        return;
-      }
-
-      await ensureVapidConfig();
-      const logo = await getBrandLogo();
-      const payload = JSON.stringify({
-        title: 'Unity Earning · Outside Alerts Active',
-        body: 'Test notification delivered from server. You will receive updates even when the app is closed.',
-        icon: `/api/push/logo.png?v=${logo.version}`,
-        badge: '/pwa-192x192.png',
-        tag: `unity-test-${Date.now()}`,
-        url: '/',
-      });
-
-      await webpush.sendNotification(
-        {
-          endpoint,
-          keys: { p256dh, auth },
-        },
-        payload,
-        { TTL: 300, urgency: 'high' }
-      );
-      res.json({ ok: true });
-    } catch (err: unknown) {
-      console.error('Test Web Push delivery error:', err);
-      const msg =
-        err instanceof Error ? err.message : 'Push service rejected test notification.';
-      res.status(502).json({ error: msg });
-    }
-  });
-
-  const httpServer = http.createServer(app);
-
   if (process.env.NODE_ENV !== 'production') {
-    app.get('/manifest.webmanifest', (_req: Request, res: Response) => {
-      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-      res.json({
-        id: '/',
-        name: 'Unity Earning — Enterprise Request Portal',
-        short_name: 'UnityEarning',
-        description:
-          'Enterprise request, seat allocation, and withdrawal management portal for Unity Earning with real-time synchronization.',
-        theme_color: '#09090b',
-        background_color: '#09090b',
-        display: 'standalone',
-        orientation: 'portrait',
-        start_url: '/',
-        scope: '/',
-        icons: [
-          {
-            src: '/pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any',
-          },
-          {
-            src: '/pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any',
-          },
-          {
-            src: '/pwa-maskable-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-      });
-    });
-
-    let cachedDevSw: string | null = null;
-    app.get('/sw.js', async (_req: Request, res: Response) => {
-      try {
-        if (!cachedDevSw) {
-          const esbuild = await import('esbuild');
-          const result = await esbuild.build({
-            entryPoints: [path.resolve(process.cwd(), 'src', 'sw.ts')],
-            bundle: true,
-            write: false,
-            format: 'iife',
-            platform: 'browser',
-            target: 'es2020',
-            define: {
-              'self.__WB_MANIFEST': '[]',
-              'process.env.NODE_ENV': '"production"',
-            },
-          });
-          cachedDevSw = result.outputFiles[0]?.text || '';
-        }
-        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.setHeader('Service-Worker-Allowed', '/');
-        res.send(cachedDevSw);
-      } catch (err) {
-        console.error('Failed to compile dev /sw.js:', err);
-        res.status(500).type('application/javascript').send('// SW build error');
-      }
-    });
-
     const { createServer } = await import('vite');
     const vite = await createServer({
-      server: {
-        middlewareMode: true,
-        hmr: { server: httpServer },
-        watch: null,
-      },
+      server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -582,7 +466,7 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-  httpServer.listen(port, '0.0.0.0', () => {
+  app.listen(port, '0.0.0.0', () => {
     console.log(`Unity Earning server listening on http://0.0.0.0:${port}`);
     ensureVapidConfig().catch((err) => {
       console.error('Initial VAPID setup error:', err);

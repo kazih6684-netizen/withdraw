@@ -10,22 +10,8 @@ export default defineConfig(({mode}) => {
     plugins: [
       react(),
       tailwindcss(),
-      {
-        name: 'dev-manifest-link',
-        apply: 'serve',
-        transformIndexHtml() {
-          return [
-            {
-              tag: 'link',
-              attrs: { rel: 'manifest', href: '/manifest.webmanifest' },
-              injectTo: 'head',
-            },
-          ];
-        },
-      },
       VitePWA({
         strategies: 'injectManifest',
-        injectRegister: false,
         srcDir: 'src',
         filename: 'sw.ts',
         registerType: 'autoUpdate',
@@ -75,7 +61,8 @@ export default defineConfig(({mode}) => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
+          type: 'module',
         },
       }),
     ],

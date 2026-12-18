@@ -54,12 +54,8 @@ const swSelf = globalThis as unknown as {
 swSelf.skipWaiting();
 clientsClaim();
 
-try {
-  cleanupOutdatedCaches();
-  precacheAndRoute(self.__WB_MANIFEST);
-} catch (err) {
-  console.warn('Service Worker precache skipped:', err);
-}
+cleanupOutdatedCaches();
+precacheAndRoute(self.__WB_MANIFEST);
 
 registerRoute(
   /^https:\/\/fonts\.googleapis\.com\/.*/i,
