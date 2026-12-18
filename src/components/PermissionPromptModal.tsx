@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   Bell,
   CheckCircle2,
+  Radio,
+  Send,
   ShieldCheck,
   Smartphone,
   X,
@@ -16,6 +18,7 @@ import {
   NotificationPermStatus,
   PushTargetIdentity,
   requestNotificationPermission,
+  sendTestWebPush,
   subscribeDeviceToWebPush,
 } from '../utils/notifications';
 
@@ -24,41 +27,61 @@ export function PermissionPromptModal({
   roleLabel,
   isStandalone,
   pushTarget,
+  pushSynced = false,
+  pushError = null,
   onClose,
   onPermissionsUpdated,
+  onPushSyncResult,
 }: {
   isOpen: boolean;
   roleLabel: string;
   isStandalone: boolean;
   pushTarget?: PushTargetIdentity | null;
+  pushSynced?: boolean;
+  pushError?: string | null;
   onClose: () => void;
   onPermissionsUpdated?: () => void;
+  onPushSyncResult?: (ok: boolean, error?: string) => void;
 }) {
   const [notifStatus, setNotifStatus] = useState<NotificationPermStatus>(() =>
     getNotificationPermission()
   );
   const [bgEnabled, setBgEnabled] = useState<boolean>(() => getBackgroundPermissionEnabled());
   const [busy, setBusy] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [testSuccess, setTestSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setNotifStatus(getNotificationPermission());
       setBgEnabled(getBackgroundPermissionEnabled());
-      setFeedback(null);
+      setFeedback(pushError || null);
+      setTestSuccess(null);
     }
-  }, [isOpen]);
+  }, [isOpen, pushError]);
 
   if (!isOpen) return null;
+
+  const syncPushIfReady = async (perm: NotificationPermStatus): Promise<boolean> => {
+    if (perm !== 'granted' || !pushTarget) return false;
+    const res = await subscribeDeviceToWebPush(pushTarget);
+    onPushSyncResult?.(res.ok, res.error);
+    if (!res.ok && res.error) {
+      setFeedback(res.error);
+    }
+    return res.ok;
+  };
 
   const handleAllowNotifications = async () => {
     setBusy(true);
     setFeedback(null);
+    setTestSuccess(null);
     const result = await requestNotificationPermission();
     setNotifStatus(result);
 
-    if (result === 'granted' && pushTarget) {
-      await subscribeDeviceToWebPush(pushTarget);
+    if (result === 'granted') {
+      await syncPushIfReady(result);
     }
 
     setBusy(false);
@@ -78,11 +101,12 @@ export function PermissionPromptModal({
   const handleAllowBackground = async () => {
     setBusy(true);
     setFeedback(null);
+    setTestSuccess(null);
     await enableBackgroundAccess();
-    if (getNotificationPermission() === 'granted' && pushTarget) {
-      await subscribeDeviceToWebPush(pushTarget);
-    }
     setBgEnabled(true);
+    if (getNotificationPermission() === 'granted') {
+      await syncPushIfReady('granted');
+    }
     setBusy(false);
     onPermissionsUpdated?.();
   };
@@ -90,6 +114,7 @@ export function PermissionPromptModal({
   const handleEnableAll = async () => {
     setBusy(true);
     setFeedback(null);
+    setTestSuccess(null);
     await enableBackgroundAccess();
     setBgEnabled(true);
 
@@ -99,14 +124,15 @@ export function PermissionPromptModal({
       setNotifStatus(currentNotif);
     }
 
-    if (currentNotif === 'granted' && pushTarget) {
-      await subscribeDeviceToWebPush(pushTarget);
+    let synced = false;
+    if (currentNotif === 'granted') {
+      synced = await syncPushIfReady(currentNotif);
     }
 
     setBusy(false);
     onPermissionsUpdated?.();
 
-    if (currentNotif === 'granted') {
+    if (currentNotif === 'granted' && (synced || !pushTarget)) {
       onClose();
     } else if (currentNotif === 'denied') {
       setFeedback(
@@ -119,7 +145,23 @@ export function PermissionPromptModal({
     }
   };
 
-  const bothActive = notifStatus === 'granted' && bgEnabled;
+  const handleSendTest = async () => {
+    setTestingPush(true);
+    setFeedback(null);
+    setTestSuccess(null);
+    const res = await sendTestWebPush(pushTarget);
+    setTestingPush(false);
+    if (res.ok) {
+      onPushSyncResult?.(true);
+      onPermissionsUpdated?.();
+      setTestSuccess('Test push sent from server. Minimize the app to confirm screen delivery.');
+    } else {
+      onPushSyncResult?.(false, res.error);
+      setFeedback(res.error || 'Could not deliver test push.');
+    }
+  };
+
+  const bothActive = notifStatus === 'granted' && bgEnabled && (!pushTarget || pushSynced);
 
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 overflow-y-auto">
@@ -148,8 +190,8 @@ export function PermissionPromptModal({
           </p>
           <h3 className="text-lg font-bold text-white">Enable Live Alerts</h3>
           <p className="text-xs text-zinc-400 leading-relaxed">
-            Allow Notification &amp; Background permissions for{' '}
-            <span className="text-zinc-200 font-medium">{roleLabel}</span> so request updates appear directly on your phone screen.
+            Allow Notification &amp; Background Push for{' '}
+            <span className="text-zinc-200 font-medium">{roleLabel}</span> so request updates appear on your phone even when the app is closed.
           </p>
         </div>
 
@@ -170,7 +212,7 @@ export function PermissionPromptModal({
                 <p className="text-xs font-semibold text-white">Notification Permission</p>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
                   {notifStatus === 'granted'
-                    ? 'Allowed · Closed-app & screen alerts active'
+                    ? 'Browser permission granted'
                     : notifStatus === 'denied'
                     ? 'Blocked · Enable in browser settings'
                     : notifStatus === 'unsupported'
@@ -236,6 +278,47 @@ export function PermissionPromptModal({
             )}
           </div>
 
+          {/* Closed-App Push Server Registration Row */}
+          <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                  pushSynced
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                    : 'bg-[#111216] border-zinc-800 text-amber-400'
+                }`}
+              >
+                <Radio size={17} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">Closed-App Push Link</p>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  {!pushTarget
+                    ? 'Unlock a Leader/Trainer profile first'
+                    : pushSynced
+                    ? 'Linked to server · Works when app is closed'
+                    : 'Not linked to push server yet'}
+                </p>
+              </div>
+            </div>
+
+            {pushSynced ? (
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold shrink-0 flex items-center gap-1">
+                <CheckCircle2 size={12} />
+                Synced
+              </span>
+            ) : pushTarget && notifStatus === 'granted' ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleEnableAll}
+                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[11px] font-semibold transition-colors shrink-0 disabled:opacity-50"
+              >
+                Link
+              </button>
+            ) : null}
+          </div>
+
           {!isStandalone && (
             <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-3 flex items-start gap-2.5 text-[11px] text-zinc-400">
               <Smartphone size={15} className="text-amber-400 shrink-0 mt-0.5" />
@@ -253,6 +336,13 @@ export function PermissionPromptModal({
           </div>
         )}
 
+        {testSuccess && (
+          <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs px-3 py-2.5 rounded-xl flex items-start gap-2 leading-relaxed">
+            <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
+            <span>{testSuccess}</span>
+          </div>
+        )}
+
         <div className="space-y-2">
           {!bothActive ? (
             <button
@@ -262,7 +352,7 @@ export function PermissionPromptModal({
               className="w-full min-h-[44px] py-2.5 px-4 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <ShieldCheck size={16} />
-              <span>{busy ? 'Enabling...' : 'Allow & Enable Both'}</span>
+              <span>{busy ? 'Linking...' : 'Allow & Enable Both'}</span>
             </button>
           ) : (
             <button
@@ -272,6 +362,18 @@ export function PermissionPromptModal({
             >
               <CheckCircle2 size={16} />
               <span>Permissions Active · Continue</span>
+            </button>
+          )}
+
+          {notifStatus === 'granted' && (
+            <button
+              type="button"
+              disabled={testingPush || busy}
+              onClick={handleSendTest}
+              className="w-full min-h-[40px] py-2 px-4 bg-[#09090b] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Send size={14} />
+              <span>{testingPush ? 'Sending Test Push...' : 'Send Test Notification'}</span>
             </button>
           )}
 
