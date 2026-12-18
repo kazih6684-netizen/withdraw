@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import {
   AlertTriangle,
+  ArrowLeft,
   Award,
   Calendar,
   CheckCircle2,
@@ -35,35 +36,46 @@ export function FakeBookingDisclaimerModal({
   onSelectInvoice2: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div onClick={onClose} className="fixed inset-0 bg-black/80" aria-hidden="true" />
-
-      <div className="relative w-full max-w-md bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 flex flex-col gap-4 z-10 my-auto text-left animate-modal-in">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 text-zinc-500 hover:text-zinc-200 rounded-lg transition-colors"
-          aria-label="Close"
-        >
-          <X size={18} />
-        </button>
-
-        <div className="flex items-center gap-3 pr-6">
-          <div className="w-10 h-10 rounded-xl bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center shrink-0">
-            <FileText size={20} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-bold text-white">Demo Seat Receipt</h3>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                · Local Only
-              </span>
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto custom-scrollbar animate-modal-in">
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="w-10 h-10 rounded-xl bg-[#111216] border border-zinc-800 text-zinc-200 flex items-center justify-center shrink-0 hidden sm:flex">
+              <FileText size={18} />
             </div>
-            <p className="text-xs text-zinc-400">
-              Generate downloadable presentation receipts without database records
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-bold text-white truncate">Demo Seat Receipt</h3>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  · Local Only
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400 truncate">
+                Generate downloadable presentation receipts without database records
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
         </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 flex flex-col gap-5 text-left">
 
         <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4 space-y-2.5 text-xs text-zinc-300">
           <div className="flex items-center gap-2 text-zinc-100 font-semibold">
@@ -132,9 +144,10 @@ export function FakeBookingDisclaimerModal({
           onClick={onClose}
           className="w-full min-h-[44px] py-2.5 bg-[#09090b] hover:bg-zinc-800 border border-zinc-800 text-zinc-300 rounded-xl text-xs font-medium transition-colors"
         >
-          Close
+          Back to Profile
         </button>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
@@ -192,28 +205,39 @@ export function FakeInvoice1FormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div onClick={onClose} className="fixed inset-0 bg-black/80" aria-hidden="true" />
-
-      <div className="relative w-full max-w-md bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 flex flex-col gap-4 z-10 my-auto text-left animate-modal-in">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 text-zinc-500 hover:text-zinc-200 rounded-lg transition-colors"
-          aria-label="Close"
-        >
-          <X size={18} />
-        </button>
-
-        <div className="flex items-center gap-3 pr-6">
-          <div className="w-10 h-10 rounded-xl bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center shrink-0">
-            <FileText size={18} />
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto custom-scrollbar animate-modal-in">
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="w-10 h-10 rounded-xl bg-[#111216] border border-zinc-800 text-zinc-200 flex items-center justify-center shrink-0 hidden sm:flex">
+              <FileText size={18} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg font-bold text-white truncate">Receipt Format 1</h3>
+              <p className="text-xs text-zinc-400 truncate">Configure demo seat allocation voucher</p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-white">Receipt Format 1</h3>
-            <p className="text-xs text-zinc-400">Configure demo seat allocation voucher</p>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
         </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 flex flex-col gap-4 text-left">
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1">
@@ -333,7 +357,8 @@ export function FakeInvoice1FormModal({
             </button>
           </div>
         </form>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
@@ -380,28 +405,39 @@ export function FakeInvoice2FormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div onClick={onClose} className="fixed inset-0 bg-black/80" aria-hidden="true" />
-
-      <div className="relative w-full max-w-md bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 flex flex-col gap-4 z-10 my-auto text-left animate-modal-in">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 text-zinc-500 hover:text-zinc-200 rounded-lg transition-colors"
-          aria-label="Close"
-        >
-          <X size={18} />
-        </button>
-
-        <div className="flex items-center gap-3 pr-6">
-          <div className="w-10 h-10 rounded-xl bg-[#181a20] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0">
-            <Award size={18} />
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto custom-scrollbar animate-modal-in">
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="w-10 h-10 rounded-xl bg-[#111216] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0 hidden sm:flex">
+              <Award size={18} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg font-bold text-white truncate">Receipt Format 2</h3>
+              <p className="text-xs text-zinc-400 truncate">Executive admission card (no fee or meeting code)</p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-white">Receipt Format 2</h3>
-            <p className="text-xs text-zinc-400">Executive admission card (no fee or meeting code)</p>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
         </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 flex flex-col gap-4 text-left">
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1">
@@ -488,7 +524,8 @@ export function FakeInvoice2FormModal({
             </button>
           </div>
         </form>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
@@ -534,10 +571,36 @@ export function FakeInvoice1Modal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div onClick={onClose} className="fixed inset-0 bg-black/80" aria-hidden="true" />
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto custom-scrollbar animate-modal-in">
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBackToOptions}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-white truncate">Demo Receipt Preview</h3>
+              <p className="text-xs text-zinc-400 truncate font-mono">{data.bookingNo}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </header>
 
-      <div className="relative w-full max-w-sm z-10 my-auto flex flex-col gap-2.5 animate-modal-in">
+      <main className="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-8">
+        <div className="w-full max-w-sm flex flex-col gap-3">
         {/* Crisp White Print Receipt */}
         <div
           ref={receiptRef}
@@ -733,7 +796,8 @@ export function FakeInvoice1Modal({
         >
           Create Another Receipt
         </button>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
@@ -777,10 +841,36 @@ export function FakeInvoice2Modal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div onClick={onClose} className="fixed inset-0 bg-black/80" aria-hidden="true" />
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto custom-scrollbar animate-modal-in">
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBackToOptions}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-white truncate">Executive Admission Pass</h3>
+              <p className="text-xs text-zinc-400 truncate font-mono">{data.seatBookingId}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </header>
 
-      <div className="relative w-full max-w-sm z-10 my-auto flex flex-col gap-2.5 animate-modal-in">
+      <main className="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-8">
+        <div className="w-full max-w-sm flex flex-col gap-3">
         <div
           ref={receiptRef}
           className="w-full bg-white rounded-2xl p-4 border border-emerald-200 flex flex-col gap-2 relative overflow-hidden text-left text-slate-900"
@@ -904,7 +994,8 @@ export function FakeInvoice2Modal({
         >
           Create Another Receipt
         </button>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

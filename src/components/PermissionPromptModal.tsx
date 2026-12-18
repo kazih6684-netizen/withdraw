@@ -14,19 +14,23 @@ import {
   getNotificationPermission,
   LiveAlertBannerItem,
   NotificationPermStatus,
+  PushTargetIdentity,
   requestNotificationPermission,
+  subscribeDeviceToWebPush,
 } from '../utils/notifications';
 
 export function PermissionPromptModal({
   isOpen,
   roleLabel,
   isStandalone,
+  pushTarget,
   onClose,
   onPermissionsUpdated,
 }: {
   isOpen: boolean;
   roleLabel: string;
   isStandalone: boolean;
+  pushTarget?: PushTargetIdentity | null;
   onClose: () => void;
   onPermissionsUpdated?: () => void;
 }) {
@@ -52,6 +56,11 @@ export function PermissionPromptModal({
     setFeedback(null);
     const result = await requestNotificationPermission();
     setNotifStatus(result);
+
+    if (result === 'granted' && pushTarget) {
+      await subscribeDeviceToWebPush(pushTarget);
+    }
+
     setBusy(false);
 
     if (result === 'denied') {
@@ -70,6 +79,9 @@ export function PermissionPromptModal({
     setBusy(true);
     setFeedback(null);
     await enableBackgroundAccess();
+    if (getNotificationPermission() === 'granted' && pushTarget) {
+      await subscribeDeviceToWebPush(pushTarget);
+    }
     setBgEnabled(true);
     setBusy(false);
     onPermissionsUpdated?.();
@@ -85,6 +97,10 @@ export function PermissionPromptModal({
     if (currentNotif === 'default') {
       currentNotif = await requestNotificationPermission();
       setNotifStatus(currentNotif);
+    }
+
+    if (currentNotif === 'granted' && pushTarget) {
+      await subscribeDeviceToWebPush(pushTarget);
     }
 
     setBusy(false);
@@ -154,7 +170,7 @@ export function PermissionPromptModal({
                 <p className="text-xs font-semibold text-white">Notification Permission</p>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
                   {notifStatus === 'granted'
-                    ? 'Allowed · Screen alerts active'
+                    ? 'Allowed · Closed-app & screen alerts active'
                     : notifStatus === 'denied'
                     ? 'Blocked · Enable in browser settings'
                     : notifStatus === 'unsupported'

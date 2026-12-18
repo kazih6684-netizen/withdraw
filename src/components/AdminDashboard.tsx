@@ -49,6 +49,7 @@ import { CountdownTimer, StatusBadge } from './SharedUI';
 import { compressAndConvertToBase64, formatBDT, getTimestampMs } from '../utils/helpers';
 import { clearAllLeads, LeadsView } from './LeadsView';
 import { AdminDownloadsCard } from './AppDownloadsModal';
+import { sendPushToMember } from '../utils/notifications';
 import {
   getAdminLocalCredential,
   isBiometricSupported,
@@ -686,11 +687,23 @@ function AdminSureShotView() {
     if (loadingId) return;
     setLoadingId(id);
     setActionError(null);
+    const targetReq = requests.find((r) => r.id === id);
     try {
       await updateDoc(doc(db, 'requests', id), {
         status: newStatus,
         updatedAt: serverTimestamp(),
       });
+      if (targetReq?.submittedByUid) {
+        const statusWord = newStatus === 'confirmed' ? 'Confirmed' : 'Rejected';
+        const candidate = targetReq.senderName || targetReq.recipientName || 'Applicant';
+        void sendPushToMember({
+          memberId: targetReq.submittedByUid,
+          title: `Sure Shot ${statusWord}`,
+          body: `Your Sure Shot for ${candidate} was ${statusWord.toLowerCase()} by Admin.`,
+          tag: `member-req-${id}-${newStatus}`,
+          url: '/',
+        });
+      }
     } catch (err: any) {
       console.error(err);
       setActionError(err?.message || 'Failed to update status.');
@@ -972,11 +985,29 @@ function AdminRequestsView({ requestType }: { requestType: 'seat_booking' | 'wit
     if (loadingId) return;
     setLoadingId(id);
     setActionError(null);
+    const targetReq = requests.find((r) => r.id === id);
     try {
       await updateDoc(doc(db, 'requests', id), {
         status: newStatus,
         updatedAt: serverTimestamp(),
       });
+      if (targetReq?.submittedByUid) {
+        const typeLabel =
+          (targetReq.type || requestType) === 'seat_booking'
+            ? 'Seat Booking'
+            : 'Withdrawal Request';
+        const statusWord =
+          newStatus === 'confirmed' ? 'Confirmed' : newStatus === 'accepted' ? 'Accepted' : 'Rejected';
+        const candidate = targetReq.senderName || targetReq.recipientName || 'Applicant';
+        const amountPart = targetReq.amount ? ` (${formatBDT(targetReq.amount)})` : '';
+        void sendPushToMember({
+          memberId: targetReq.submittedByUid,
+          title: `${typeLabel} ${statusWord}`,
+          body: `Your ${typeLabel} for ${candidate}${amountPart} was ${statusWord.toLowerCase()} by Admin.`,
+          tag: `member-req-${id}-${newStatus}`,
+          url: '/',
+        });
+      }
     } catch (err: any) {
       console.error(err);
       setActionError(err?.message || 'Failed to update request status.');
@@ -2108,11 +2139,29 @@ function NotificationCenter({
   const pendingRequests = notifications.filter((n) => n.status === 'pending');
 
   const handleQuickApprove = async (id: string) => {
+    const targetReq = notifications.find((n) => n.id === id);
     try {
       await updateDoc(doc(db, 'requests', id), {
         status: 'accepted',
         updatedAt: serverTimestamp(),
       });
+      if (targetReq?.submittedByUid) {
+        const typeLabel =
+          targetReq.type === 'seat_booking'
+            ? 'Seat Booking'
+            : targetReq.type === 'sure_shot'
+            ? 'Sure Shot'
+            : 'Withdrawal Request';
+        const candidate = targetReq.senderName || targetReq.recipientName || 'Applicant';
+        const amountPart = targetReq.amount ? ` (${formatBDT(targetReq.amount)})` : '';
+        void sendPushToMember({
+          memberId: targetReq.submittedByUid,
+          title: `${typeLabel} Accepted`,
+          body: `Your ${typeLabel} for ${candidate}${amountPart} was accepted by Admin.`,
+          tag: `member-req-${id}-accepted`,
+          url: '/',
+        });
+      }
     } catch (err) {
       console.error(err);
     }

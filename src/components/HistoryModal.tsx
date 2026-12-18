@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Banknote,
   Clock,
   FileText,
@@ -131,18 +132,25 @@ export function HistoryModal({
   const totalRecordCount = userFiltered.length + memberLeads.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 md:p-6 overflow-hidden">
-      <div onClick={onClose} className="fixed inset-0 bg-black/80" aria-hidden="true" />
-      <div className="relative w-full h-full sm:h-[90vh] sm:max-w-4xl bg-[#111216] sm:rounded-2xl border-0 sm:border sm:border-zinc-800 flex flex-col z-10 overflow-hidden animate-modal-in">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-zinc-800 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#09090b] border border-zinc-800 flex items-center justify-center text-zinc-200 shrink-0">
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-hidden animate-modal-in">
+      {/* Full-Screen Top Header */}
+      <header className="shrink-0 bg-[#09090b] border-b border-zinc-800">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="w-10 h-10 rounded-xl bg-[#111216] border border-zinc-800 flex items-center justify-center text-zinc-200 shrink-0 hidden sm:flex">
               <HistoryIcon size={18} />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-white">Request History</h2>
-              <p className="text-xs text-zinc-400">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-white truncate">Request History</h2>
+              <p className="text-xs text-zinc-400 truncate">
                 <span className="font-mono tabular-nums">{totalRecordCount}</span> total records
                 {activeMember ? ` · ${activeMember.name}` : ''}
               </p>
@@ -151,20 +159,22 @@ export function HistoryModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 bg-[#181a20] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800"
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
             aria-label="Close"
           >
             <X size={18} />
           </button>
         </div>
+      </header>
 
-        {/* Segment Tabs */}
-        <div className="px-4 sm:px-6 pt-3 pb-2 shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 bg-[#09090b] p-1 rounded-xl border border-zinc-800 gap-1">
+      {/* Segment Tabs */}
+      <div className="shrink-0 bg-[#09090b] border-b border-zinc-800/80">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
             <button
               type="button"
               onClick={() => setSubTab('seat_booking')}
-              className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              className={`min-h-[42px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                 subTab === 'seat_booking'
                   ? 'bg-zinc-100 text-zinc-950'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -176,7 +186,7 @@ export function HistoryModal({
             <button
               type="button"
               onClick={() => setSubTab('sure_shot')}
-              className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              className={`min-h-[42px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                 subTab === 'sure_shot'
                   ? 'bg-zinc-100 text-zinc-950'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -188,7 +198,7 @@ export function HistoryModal({
             <button
               type="button"
               onClick={() => setSubTab('withdraw')}
-              className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              className={`min-h-[42px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                 subTab === 'withdraw'
                   ? 'bg-zinc-100 text-zinc-950'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -200,7 +210,7 @@ export function HistoryModal({
             <button
               type="button"
               onClick={() => setSubTab('leads')}
-              className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              className={`min-h-[42px] px-2 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                 subTab === 'leads'
                   ? 'bg-zinc-100 text-zinc-950'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -211,9 +221,11 @@ export function HistoryModal({
             </button>
           </div>
         </div>
+      </div>
 
-        {/* List */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-3 custom-scrollbar">
+      {/* List */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
           {subTab === 'leads' ? (
             <div className="space-y-3">
               {memberLeads.length > 0 && (
@@ -500,18 +512,20 @@ export function HistoryModal({
             </div>
           )}
         </div>
+      </div>
 
-        {/* Footer */}
-        <div className="p-4 sm:px-6 border-t border-zinc-800 shrink-0">
+      {/* Footer */}
+      <footer className="shrink-0 bg-[#09090b] border-t border-zinc-800">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5">
           <button
             type="button"
             onClick={onClose}
-            className="w-full min-h-[44px] py-2.5 bg-[#181a20] hover:bg-zinc-800 text-zinc-200 font-semibold text-xs uppercase tracking-wider rounded-xl border border-zinc-800 transition-colors"
+            className="w-full min-h-[46px] py-2.5 bg-[#111216] hover:bg-zinc-800 text-zinc-200 font-semibold text-xs uppercase tracking-wider rounded-xl border border-zinc-800 transition-colors"
           >
-            Close History
+            Back to Profile
           </button>
         </div>
-      </div>
+      </footer>
     </div>
   );
 }

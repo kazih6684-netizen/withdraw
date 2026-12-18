@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Banknote,
   Bell,
   CheckCircle2,
@@ -736,53 +737,71 @@ export function UserDashboard({
         </div>
       )}
 
-      {/* Action Selection Modal */}
+      {/* Full-Screen Member Action & Fingerprint Workspace */}
       {showOptionModal && activeMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            onClick={() => setShowOptionModal(false)}
-            className="fixed inset-0 bg-black/80"
-            aria-hidden="true"
-          />
-          <div className="relative w-full max-w-sm bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 space-y-3.5 z-10 max-h-[90dvh] overflow-y-auto custom-scrollbar animate-modal-in">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3.5">
+        <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto">
+          {/* Sticky Top Bar */}
+          <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+            <div className="max-w-4xl mx-auto w-full px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <MemberDesignBadge name={activeMember.name} role={activeMember.role} size="md" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-                    Select Action
-                  </p>
-                  <h3 className="text-base font-bold text-white truncate">{activeMember.name}</h3>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0 ml-2">
                 <button
                   type="button"
-                  onClick={() => setActiveModal('downloads')}
-                  className="relative p-2 bg-[#181a20] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 hover:text-white rounded-lg transition-colors flex items-center justify-center"
+                  onClick={() => setShowOptionModal(false)}
+                  className="min-h-[40px] px-2.5 py-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
+                  aria-label="Back to member list"
+                >
+                  <ArrowLeft size={16} />
+                  <span className="hidden sm:inline">Back</span>
+                </button>
+                <MemberDesignBadge name={activeMember.name} role={activeMember.role} size="sm" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-zinc-400 truncate">
+                    {activeMember.role === 'leader' ? 'Team Leader' : 'Team Trainer'}
+                  </p>
+                  <h2 className="text-sm sm:text-base font-bold text-white truncate">
+                    {activeMember.name}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveModal('downloads');
+                  }}
+                  className="relative min-h-[40px] min-w-[40px] px-2.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 hover:text-white rounded-xl transition-colors flex items-center justify-center gap-1.5 text-xs font-medium"
                   title="Downloads & Install"
                   aria-label="Open downloads"
                 >
                   <Download size={16} />
+                  <span className="hidden sm:inline">Downloads</span>
                   {downloadRedDot && (
                     <span
-                      className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-[#111216]"
+                      className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-[#09090b]"
                       aria-hidden="true"
                     />
                   )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowOptionModal(false)}
-                  className="p-1.5 text-zinc-500 hover:text-white rounded-lg transition-colors"
-                  aria-label="Close"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveMember(null);
+                    onActiveMemberChange?.(null);
+                  }}
+                  className="min-h-[40px] px-3 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white rounded-xl text-xs font-medium transition-colors"
                 >
-                  <X size={18} />
+                  Switch ID
                 </button>
               </div>
             </div>
+          </header>
 
-            {/* Fingerprint Lock Quick Setup Bar */}
+          {/* Main Full-Screen Content */}
+          <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+            {/* Formal Executive Identity & Fingerprint Lock Section */}
             {(() => {
               const localCred = getMemberLocalCredential(activeMember.id);
               const isLocallyActive = Boolean(activeMember.fingerprintEnabled && localCred);
@@ -790,32 +809,33 @@ export function UserDashboard({
               const supported = isBiometricSupported();
 
               return (
-                <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
-                          isLocallyActive
-                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                            : 'bg-[#111216] border-zinc-800 text-zinc-300'
-                        }`}
-                      >
-                        <Fingerprint size={16} />
-                      </div>
+                <section className="bg-[#111216] border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <MemberDesignBadge
+                        name={activeMember.name}
+                        role={activeMember.role}
+                        size="xl"
+                      />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white truncate">
-                          {isLocallyActive
-                            ? 'Fingerprint Lock Active'
-                            : isRemoteActive
-                            ? 'Fingerprint Enabled'
-                            : 'Fingerprint Lock'}
+                        <p className="text-xs font-medium text-zinc-400">
+                          {activeMember.role === 'leader' ? 'Team Leader Profile' : 'Team Trainer Profile'}
                         </p>
-                        <p className="text-[11px] text-zinc-400 truncate">
-                          {isLocallyActive
-                            ? `${localCred?.deviceLabel || 'Device'} · Direct ID login ready`
-                            : isRemoteActive
-                            ? `Active on ${activeMember.fingerprintDevice || 'another device'}`
-                            : 'Set up one-tap login for this ID'}
+                        <h3 className="text-lg sm:text-xl font-bold text-white truncate mt-0.5">
+                          {activeMember.name}
+                        </h3>
+                        <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
+                          <Fingerprint
+                            size={14}
+                            className={isLocallyActive ? 'text-emerald-400 shrink-0' : 'text-zinc-400 shrink-0'}
+                          />
+                          <span>
+                            {isLocallyActive
+                              ? `Fingerprint Active · ${localCred?.deviceLabel || 'This Device'}`
+                              : isRemoteActive
+                              ? `Fingerprint Active on ${activeMember.fingerprintDevice || 'Another Device'}`
+                              : 'Fingerprint Lock Not Configured'}
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -827,18 +847,25 @@ export function UserDashboard({
                             type="button"
                             onClick={handleRemoveMemberFingerprint}
                             disabled={biometricLoading}
-                            className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                            className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 text-xs font-semibold transition-colors disabled:opacity-50"
                           >
-                            {biometricLoading ? '...' : 'Remove'}
+                            {biometricLoading ? 'Updating...' : 'Remove Fingerprint'}
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={handleEnableMemberFingerprint}
                             disabled={biometricLoading}
-                            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-950 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                            className="w-full sm:w-auto min-h-[44px] px-5 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
                           >
-                            {biometricLoading ? 'Scanning...' : isRemoteActive ? 'Bind Here' : 'Enable'}
+                            <Fingerprint size={15} />
+                            <span>
+                              {biometricLoading
+                                ? 'Scanning...'
+                                : isRemoteActive
+                                ? 'Bind Fingerprint Here'
+                                : 'Enable Fingerprint Lock'}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -846,201 +873,224 @@ export function UserDashboard({
                   </div>
 
                   {!supported && (
-                    <p className="text-[11px] text-zinc-500">
-                      Biometric authentication is unavailable on this browser.
+                    <p className="text-xs text-zinc-500 border-t border-zinc-800 pt-3">
+                      Biometric fingerprint authentication is unavailable on this browser.
                     </p>
                   )}
 
                   {biometricFeedback && (
-                    <p
-                      className={`text-[11px] font-medium px-2.5 py-1.5 rounded-lg border ${
+                    <div
+                      className={`text-xs font-medium px-3.5 py-2.5 rounded-xl border ${
                         biometricFeedback.type === 'success'
                           ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
                           : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
                       }`}
                     >
                       {biometricFeedback.text}
-                    </p>
+                    </div>
                   )}
-                </div>
+                </section>
               );
             })()}
 
-            <div className="flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionModal(false);
-                  setActiveModal('withdraw');
-                }}
-                className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-indigo-400 flex items-center justify-center shrink-0">
-                    <Banknote size={18} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-semibold text-white text-sm truncate">Withdraw Request</h4>
-                    <p className="text-xs text-zinc-400 truncate">Submit a payout request</p>
-                  </div>
-                </div>
-                <ChevronRight
-                  size={17}
-                  className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionModal(false);
-                  setActiveModal('seat_booking');
-                }}
-                className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-cyan-400 flex items-center justify-center shrink-0">
-                    <Sparkles size={18} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-semibold text-white text-sm truncate">Seat Booking</h4>
-                    <p className="text-xs text-zinc-400 truncate">Submit seat allocation form</p>
-                  </div>
-                </div>
-                <ChevronRight
-                  size={17}
-                  className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionModal(false);
-                  setActiveModal('sure_shot');
-                }}
-                className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-amber-400 flex items-center justify-center shrink-0">
-                    <Zap size={18} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-semibold text-white text-sm truncate">
-                      Sure Shot Pre-Booking
-                    </h4>
-                    <p className="text-xs text-zinc-400 truncate">
-                      6-hour reservation with 20-minute lock
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight
-                  size={17}
-                  className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionModal(false);
-                  setActiveModal('history');
-                }}
-                className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0">
-                    <HistoryIcon size={18} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-semibold text-white text-sm truncate">My History</h4>
-                    <p className="text-xs text-zinc-400 truncate">
-                      View submitted requests and receipts
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight
-                  size={17}
-                  className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionModal(false);
-                  setActiveModal('fake_disclaimer');
-                }}
-                className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-zinc-300 flex items-center justify-center shrink-0">
-                    <FileText size={18} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <h4 className="font-semibold text-white text-sm truncate">Demo Seat Receipt</h4>
-                      <span className="text-[10px] font-medium text-zinc-400">· Preview</span>
+            {/* Workspace Actions Grid */}
+            <section className="space-y-3">
+              <h4 className="text-xs font-semibold text-zinc-400 px-1">
+                Available Services &amp; Actions
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveModal('withdraw');
+                  }}
+                  className="w-full min-h-[84px] p-4 sm:p-5 bg-[#111216] hover:bg-[#181a20] border border-zinc-800 hover:border-zinc-700 rounded-2xl text-left flex items-center justify-between transition-colors group"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="w-11 h-11 rounded-xl bg-[#09090b] border border-zinc-800 text-indigo-400 flex items-center justify-center shrink-0">
+                      <Banknote size={20} />
                     </div>
-                    <p className="text-xs text-zinc-400 truncate">
-                      Generate local PNG receipt previews
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <h5 className="font-semibold text-white text-sm sm:text-base truncate">
+                        Withdraw Request
+                      </h5>
+                      <p className="text-xs text-zinc-400 truncate mt-0.5">
+                        Submit a payout request
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight
-                  size={17}
-                  className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
-                />
-              </button>
+                  <ChevronRight
+                    size={18}
+                    className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
+                  />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionModal(false);
-                  setActiveModal('lead_name');
-                }}
-                className="w-full p-3.5 bg-[#181a20] hover:bg-[#1f222a] border border-zinc-800 hover:border-zinc-700 rounded-xl text-left flex items-center justify-between transition-colors group"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div
-                    className={`w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 flex items-center justify-center shrink-0 ${
-                      leadSubmissionEnabled ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  >
-                    {leadSubmissionEnabled ? <UserPlus size={18} /> : <Lock size={17} />}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveModal('seat_booking');
+                  }}
+                  className="w-full min-h-[84px] p-4 sm:p-5 bg-[#111216] hover:bg-[#181a20] border border-zinc-800 hover:border-zinc-700 rounded-2xl text-left flex items-center justify-between transition-colors group"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="w-11 h-11 rounded-xl bg-[#09090b] border border-zinc-800 text-cyan-400 flex items-center justify-center shrink-0">
+                      <Sparkles size={20} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h5 className="font-semibold text-white text-sm sm:text-base truncate">
+                        Seat Booking
+                      </h5>
+                      <p className="text-xs text-zinc-400 truncate mt-0.5">
+                        Submit seat allocation form
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-semibold text-white text-sm truncate">Lead Name</h4>
-                    <p
-                      className={`text-xs truncate ${
-                        leadSubmissionEnabled ? 'text-zinc-400' : 'text-rose-400/90'
+                  <ChevronRight
+                    size={18}
+                    className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveModal('sure_shot');
+                  }}
+                  className="w-full min-h-[84px] p-4 sm:p-5 bg-[#111216] hover:bg-[#181a20] border border-zinc-800 hover:border-zinc-700 rounded-2xl text-left flex items-center justify-between transition-colors group"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="w-11 h-11 rounded-xl bg-[#09090b] border border-zinc-800 text-amber-400 flex items-center justify-center shrink-0">
+                      <Zap size={20} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h5 className="font-semibold text-white text-sm sm:text-base truncate">
+                        Sure Shot Pre-Booking
+                      </h5>
+                      <p className="text-xs text-zinc-400 truncate mt-0.5">
+                        6-hour reservation with 20-minute lock
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={18}
+                    className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveModal('history');
+                  }}
+                  className="w-full min-h-[84px] p-4 sm:p-5 bg-[#111216] hover:bg-[#181a20] border border-zinc-800 hover:border-zinc-700 rounded-2xl text-left flex items-center justify-between transition-colors group"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="w-11 h-11 rounded-xl bg-[#09090b] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0">
+                      <HistoryIcon size={20} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h5 className="font-semibold text-white text-sm sm:text-base truncate">
+                        My History
+                      </h5>
+                      <p className="text-xs text-zinc-400 truncate mt-0.5">
+                        View submitted requests and receipts
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={18}
+                    className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveModal('lead_name');
+                  }}
+                  className="w-full min-h-[84px] p-4 sm:p-5 bg-[#111216] hover:bg-[#181a20] border border-zinc-800 hover:border-zinc-700 rounded-2xl text-left flex items-center justify-between transition-colors group"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div
+                      className={`w-11 h-11 rounded-xl bg-[#09090b] border border-zinc-800 flex items-center justify-center shrink-0 ${
+                        leadSubmissionEnabled ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     >
-                      {leadSubmissionEnabled
-                        ? activeMember.defaultMeeting
-                          ? `${formatMeetingLabel(activeMember.defaultMeeting)} · Up to 6 leads`
-                          : 'Select meeting & submit up to 6 leads'
-                        : 'Currently disabled by Admin'}
-                    </p>
+                      {leadSubmissionEnabled ? <UserPlus size={20} /> : <Lock size={19} />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h5 className="font-semibold text-white text-sm sm:text-base truncate">
+                        Lead Name
+                      </h5>
+                      <p
+                        className={`text-xs truncate mt-0.5 ${
+                          leadSubmissionEnabled ? 'text-zinc-400' : 'text-rose-400/90'
+                        }`}
+                      >
+                        {leadSubmissionEnabled
+                          ? activeMember.defaultMeeting
+                            ? `${formatMeetingLabel(activeMember.defaultMeeting)} · Up to 6 leads`
+                            : 'Select meeting & submit up to 6 leads'
+                          : 'Currently disabled by Admin'}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight
-                  size={17}
-                  className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
-                />
-              </button>
-            </div>
-          </div>
+                  <ChevronRight
+                    size={18}
+                    className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionModal(false);
+                    setActiveModal('fake_disclaimer');
+                  }}
+                  className="w-full min-h-[84px] p-4 sm:p-5 bg-[#111216] hover:bg-[#181a20] border border-zinc-800 hover:border-zinc-700 rounded-2xl text-left flex items-center justify-between transition-colors group"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="w-11 h-11 rounded-xl bg-[#09090b] border border-zinc-800 text-zinc-300 flex items-center justify-center shrink-0">
+                      <FileText size={20} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <h5 className="font-semibold text-white text-sm sm:text-base truncate">
+                          Demo Seat Receipt
+                        </h5>
+                        <span className="text-[11px] font-medium text-zinc-400">· Preview</span>
+                      </div>
+                      <p className="text-xs text-zinc-400 truncate mt-0.5">
+                        Generate local PNG receipt previews
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={18}
+                    className="text-zinc-600 group-hover:text-zinc-300 shrink-0 ml-2"
+                  />
+                </button>
+              </div>
+            </section>
+          </main>
         </div>
       )}
 
-      {/* Active Workflow Modals */}
+      {/* Full-Screen Active Workflow Views */}
       {activeModal === 'sure_shot' && activeMember && (
         <SureShotPreBookingModal
           member={activeMember}
           sender={user}
           history={history}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onSuccessSubmitted={(req) => {
             setLatestSureShot(req);
             setActiveModal('sure_shot_invoice');
@@ -1051,7 +1101,10 @@ export function UserDashboard({
       {activeModal === 'sure_shot_invoice' && latestSureShot && (
         <SureShotInvoiceModal
           booking={latestSureShot}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onOpenHistory={() => setActiveModal('history')}
         />
       )}
@@ -1059,7 +1112,10 @@ export function UserDashboard({
         <SeatBookingModal
           member={activeMember}
           sender={user}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onSuccessSubmitted={(req) => {
             setLatestBooking(req);
             setActiveModal('post_booking');
@@ -1070,19 +1126,31 @@ export function UserDashboard({
       {activeModal === 'post_booking' && latestBooking && (
         <PostBookingSuccessModal
           booking={latestBooking}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onViewInvoice={() => setActiveModal('invoice')}
           onViewHistory={() => setActiveModal('history')}
         />
       )}
       {activeModal === 'invoice' && latestBooking && (
-        <InvoiceReceiptModal booking={latestBooking} onClose={() => setActiveModal('none')} />
+        <InvoiceReceiptModal
+          booking={latestBooking}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
+        />
       )}
       {activeModal === 'withdraw' && activeMember && (
         <WithdrawModal
           member={activeMember}
           sender={user}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onOpenHistory={() => setActiveModal('history')}
         />
       )}
@@ -1091,7 +1159,10 @@ export function UserDashboard({
           user={user}
           activeMember={activeMember}
           history={history}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onSelectInvoice={(req) => {
             setLatestBooking(req);
             setActiveModal('invoice');
@@ -1103,10 +1174,13 @@ export function UserDashboard({
         />
       )}
 
-      {/* Demo Receipt Modals */}
+      {/* Demo Receipt Views */}
       {activeModal === 'fake_disclaimer' && (
         <FakeBookingDisclaimerModal
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onSelectInvoice1={() => setActiveModal('fake_form_1')}
           onSelectInvoice2={() => setActiveModal('fake_form_2')}
         />
@@ -1114,7 +1188,10 @@ export function UserDashboard({
       {activeModal === 'fake_form_1' && (
         <FakeInvoice1FormModal
           defaultCounselor={activeMember?.name || user?.name || 'Unity Counselor'}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onBack={() => setActiveModal('fake_disclaimer')}
           onSubmit={(data) => {
             setFakeInvoice1Data(data);
@@ -1125,7 +1202,10 @@ export function UserDashboard({
       {activeModal === 'fake_form_2' && (
         <FakeInvoice2FormModal
           defaultCounselor={activeMember?.name || user?.name || 'Unity Counselor'}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onBack={() => setActiveModal('fake_disclaimer')}
           onSubmit={(data) => {
             setFakeInvoice2Data(data);
@@ -1136,14 +1216,20 @@ export function UserDashboard({
       {activeModal === 'fake_invoice_1' && fakeInvoice1Data && (
         <FakeInvoice1Modal
           data={fakeInvoice1Data}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onBackToOptions={() => setActiveModal('fake_disclaimer')}
         />
       )}
       {activeModal === 'fake_invoice_2' && fakeInvoice2Data && (
         <FakeInvoice2Modal
           data={fakeInvoice2Data}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onBackToOptions={() => setActiveModal('fake_disclaimer')}
         />
       )}
@@ -1151,7 +1237,10 @@ export function UserDashboard({
         <LeadNameModal
           member={activeMember}
           enabled={leadSubmissionEnabled}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
           onMeetingSaved={(meeting) => {
             setActiveMember((prev) =>
               prev ? { ...prev, defaultMeeting: meeting } : prev
@@ -1162,7 +1251,10 @@ export function UserDashboard({
       {activeModal === 'downloads' && (
         <AppDownloadsModal
           items={appDownloads}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setActiveModal('none');
+            setShowOptionModal(true);
+          }}
         />
       )}
     </div>

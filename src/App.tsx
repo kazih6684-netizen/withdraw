@@ -31,6 +31,9 @@ import {
   hasDismissedPermissionPrompt,
   LiveAlertBannerItem,
   markPermissionPromptDismissed,
+  PushTargetIdentity,
+  subscribeDeviceToWebPush,
+  unsubscribeDeviceFromWebPush,
 } from './utils/notifications';
 import { LiveAlertStack, PermissionPromptModal } from './components/PermissionPromptModal';
 import { formatBDT, getMySubmittedRequestIds, getTimestampMs } from './utils/helpers';
@@ -461,6 +464,27 @@ export default function App() {
     return () => unsubscribe();
   }, [view, activeMemberSession?.id, activeMemberSession?.name, isAdminSession, appLogoUrl, pushLiveAlert]);
 
+  const currentPushTarget: PushTargetIdentity | null = isAdminSession
+    ? { role: 'admin' }
+    : view === 'user' && activeMemberSession?.id
+    ? {
+        role: 'member',
+        memberId: activeMemberSession.id,
+        memberName: activeMemberSession.name,
+      }
+    : null;
+
+  useEffect(() => {
+    if (!currentPushTarget) return;
+    if (getNotificationPermission() !== 'granted') return;
+    void subscribeDeviceToWebPush(currentPushTarget);
+  }, [
+    alertsReady,
+    currentPushTarget?.role,
+    currentPushTarget?.memberId,
+    currentPushTarget?.memberName,
+  ]);
+
   const handleActiveMemberChange = useCallback((member: TeamMember | null) => {
     if (member) {
       setActiveMemberSession({ id: member.id, name: member.name });
@@ -472,6 +496,7 @@ export default function App() {
       }
     } else {
       setActiveMemberSession(null);
+      void unsubscribeDeviceFromWebPush();
       try {
         localStorage.removeItem(SESSION_KEYS.MEMBER_ID);
         localStorage.removeItem(SESSION_KEYS.MEMBER_NAME);
@@ -558,6 +583,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    await unsubscribeDeviceFromWebPush();
     await signOut(auth);
     setIsAdminSession(false);
     setActiveMemberSession(null);
@@ -685,6 +711,7 @@ export default function App() {
               : activeMemberSession?.name || 'your account'
           }
           isStandalone={pwa.isStandalone}
+          pushTarget={currentPushTarget}
           onClose={() => {
             markPermissionPromptDismissed();
             setShowPermissionModal(false);

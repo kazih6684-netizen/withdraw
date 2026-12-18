@@ -1,11 +1,11 @@
 import React from 'react';
+import { Award, Shield } from 'lucide-react';
 import { getMemberBadgeTheme, getMemberInitials } from '../constants';
-import { Shield, Zap } from 'lucide-react';
 
 interface MemberDesignBadgeProps {
   name: string;
   role?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   colorIndex?: number;
   className?: string;
 }
@@ -22,38 +22,52 @@ export const MemberDesignBadge: React.FC<MemberDesignBadgeProps> = ({
   const isLeader = role === 'leader';
 
   const sizeClasses = {
-    sm: 'w-9 h-9 text-xs rounded-lg',
-    md: 'w-11 h-11 text-sm rounded-xl',
-    lg: 'w-12 h-12 text-sm rounded-xl',
+    sm: 'w-9 h-9 text-[11px]',
+    md: 'w-11 h-11 text-xs',
+    lg: 'w-12 h-12 text-sm',
+    xl: 'w-14 h-14 text-base',
   };
 
   const badgeSizes = {
     sm: 'w-3.5 h-3.5',
     md: 'w-4 h-4',
     lg: 'w-4.5 h-4.5',
+    xl: 'w-5 h-5',
   };
 
   const iconSizes = {
-    sm: 9,
-    md: 10,
-    lg: 11,
+    sm: 8,
+    md: 9,
+    lg: 10,
+    xl: 11,
   };
 
   return (
     <div
-      className={`relative flex items-center justify-center font-bold tracking-wider shrink-0 border ${theme.bgClass} ${theme.borderClass} ${theme.textClass} ${sizeClasses[size]} ${className} select-none`}
+      className={`relative rounded-full flex items-center justify-center font-semibold tracking-wider shrink-0 border ${theme.bgClass} ${theme.borderClass} ${theme.textClass} ${sizeClasses[size]} ${className} select-none ring-1 ring-inset ring-white/10`}
     >
-      <div className="absolute inset-x-1 top-0 h-px bg-white/15 pointer-events-none" />
-      <span className="font-mono font-bold">{initials}</span>
+      {/* Subtle formal executive portrait collar watermark */}
+      <svg
+        viewBox="0 0 40 40"
+        className="absolute inset-0 w-full h-full rounded-full pointer-events-none opacity-[0.14]"
+        aria-hidden="true"
+      >
+        <path
+          d="M8 38c1.5-6.5 6.5-10 12-10s10.5 3.5 12 10"
+          fill="currentColor"
+        />
+      </svg>
+
+      <span className="relative z-10 font-sans font-bold tracking-wider">{initials}</span>
 
       <div
-        className={`absolute -bottom-1 -right-1 ${badgeSizes[size]} rounded-md border border-[#111216] flex items-center justify-center ${theme.accentBg} ${theme.accentText}`}
+        className={`absolute -bottom-0.5 -right-0.5 ${badgeSizes[size]} rounded-full border border-zinc-700 ring-2 ring-[#111216] flex items-center justify-center ${theme.accentBg} ${theme.accentText} z-10`}
         title={isLeader ? 'Team Leader' : 'Team Trainer'}
       >
         {isLeader ? (
-          <Shield size={iconSizes[size]} className="fill-current" />
+          <Shield size={iconSizes[size]} />
         ) : (
-          <Zap size={iconSizes[size]} className="fill-current" />
+          <Award size={iconSizes[size]} />
         )}
       </div>
     </div>

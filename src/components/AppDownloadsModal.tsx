@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Download,
   ExternalLink,
@@ -70,21 +71,24 @@ export function AppDownloadsModal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div
-        onClick={onClose}
-        className="fixed inset-0 bg-black/80"
-        aria-hidden="true"
-      />
-      <div className="relative w-full max-w-sm bg-[#111216] border border-zinc-800 rounded-2xl p-5 sm:p-6 z-10 space-y-4 max-h-[88dvh] overflow-y-auto custom-scrollbar animate-modal-in">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-zinc-800">
+    <div className="fixed inset-0 z-[60] bg-[#09090b] flex flex-col overflow-y-auto custom-scrollbar animate-modal-in">
+      {/* Full-Screen Top Header */}
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="w-10 h-10 rounded-xl bg-[#111216] border border-zinc-800 text-emerald-400 flex items-center justify-center shrink-0 hidden sm:flex">
               <Download size={18} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-bold text-white truncate">Downloads</h3>
+              <h3 className="text-base sm:text-lg font-bold text-white truncate">Downloads</h3>
               <p className="text-xs text-zinc-400 truncate">
                 Available apps &amp; files for your phone
               </p>
@@ -93,16 +97,18 @@ export function AppDownloadsModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-zinc-500 hover:text-white rounded-lg transition-colors shrink-0"
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
             aria-label="Close"
           >
             <X size={18} />
           </button>
         </div>
+      </header>
 
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
         {/* Download Items */}
         {items.length > 0 ? (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {items.map((item) => {
               const downloadUrl = convertToDirectDownloadUrl(item.url);
               const isSafe = downloadUrl !== '#';
@@ -110,17 +116,17 @@ export function AppDownloadsModal({
               return (
                 <div
                   key={item.id}
-                  className="bg-[#09090b] border border-zinc-800 rounded-xl p-3.5 flex items-center justify-between gap-3"
+                  className="bg-[#111216] border border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-9 h-9 rounded-lg bg-[#111216] border border-zinc-800 text-indigo-400 flex items-center justify-center shrink-0">
-                      <HardDriveDownload size={17} />
+                    <div className="w-10 h-10 rounded-xl bg-[#09090b] border border-zinc-800 text-indigo-400 flex items-center justify-center shrink-0">
+                      <HardDriveDownload size={18} />
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-sm font-semibold text-white truncate">
                         {item.title}
                       </h4>
-                      <p className="text-[11px] text-zinc-500 truncate">
+                      <p className="text-xs text-zinc-500 truncate">
                         Ready to download &amp; install
                       </p>
                     </div>
@@ -131,7 +137,7 @@ export function AppDownloadsModal({
                       href={downloadUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[38px] px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0"
+                      className="min-h-[42px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0"
                     >
                       <Download size={14} />
                       <span>Install</span>
@@ -145,13 +151,13 @@ export function AppDownloadsModal({
               );
             })}
 
-            <p className="text-[11px] text-zinc-500 leading-relaxed pt-1">
+            <p className="text-xs text-zinc-500 leading-relaxed pt-1">
               Tap <span className="text-zinc-300 font-medium">Install</span> to start downloading the file. Once downloaded, open it on your phone to complete installation.
             </p>
           </div>
         ) : (
-          <div className="text-center py-10 text-zinc-500 space-y-2">
-            <Download size={30} className="mx-auto opacity-30" />
+          <div className="bg-[#111216] border border-zinc-800 rounded-2xl text-center py-14 px-6 text-zinc-500 space-y-2">
+            <Download size={32} className="mx-auto opacity-30" />
             <p className="text-sm font-medium text-zinc-300">No Downloads Available</p>
             <p className="text-xs text-zinc-500">
               Uploaded app or file links from Admin will appear here.
@@ -162,11 +168,11 @@ export function AppDownloadsModal({
         <button
           type="button"
           onClick={onClose}
-          className="w-full min-h-[42px] py-2 bg-[#181a20] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 rounded-xl text-xs font-semibold transition-colors"
+          className="w-full min-h-[46px] py-2.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 rounded-xl text-xs font-semibold uppercase tracking-wider transition-colors"
         >
-          Close
+          Back
         </button>
-      </div>
+      </main>
     </div>
   );
 }

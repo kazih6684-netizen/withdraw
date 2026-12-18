@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarCheck2,
   CheckCircle2,
   ChevronDown,
@@ -201,78 +202,110 @@ export function LeadNameModal({
 
   if (!enabled) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div
-          onClick={onClose}
-          className="fixed inset-0 bg-black/80"
-          aria-hidden="true"
-        />
-        <div className="relative w-full max-w-sm bg-[#111216] rounded-2xl border border-zinc-800 p-6 z-10 text-center space-y-4 animate-modal-in">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-400 flex items-center justify-center mx-auto">
-            <Lock size={22} />
+      <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto animate-modal-in">
+        <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+          <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+                aria-label="Back"
+              >
+                <ArrowLeft size={18} />
+              </button>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-white truncate">Lead Name</h3>
+                <p className="text-xs text-zinc-400 truncate">Portal currently unavailable</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
+              aria-label="Close"
+            >
+              <X size={18} />
+            </button>
           </div>
-          <div className="space-y-1.5">
-            <h3 className="text-base font-bold text-white">
-              Currently this option is disabled
-            </h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Lead name submission has been temporarily turned off by the administrator. Please check back later.
-            </p>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-10">
+          <div className="w-full max-w-md bg-[#111216] rounded-2xl border border-zinc-800 p-6 sm:p-8 text-center space-y-5">
+            <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-400 flex items-center justify-center mx-auto">
+              <Lock size={24} />
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-lg font-bold text-white">
+                Currently this option is disabled
+              </h3>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Lead name submission has been temporarily turned off by the administrator. Please check back later.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[46px] py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-xs font-semibold uppercase tracking-wider transition-colors"
+            >
+              Back to Profile
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full min-h-[44px] py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-xs font-semibold uppercase tracking-wider transition-colors"
-          >
-            Close
-          </button>
-        </div>
+        </main>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div
-        onClick={() => !submitting && onClose()}
-        className="fixed inset-0 bg-black/80"
-        aria-hidden="true"
-      />
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto custom-scrollbar animate-modal-in">
+      {submittedCount !== null && (
+        <FormalVerificationOverlay
+          title={
+            submittedCount === 1
+              ? '1 Lead Submitted'
+              : `${submittedCount} Leads Submitted`
+          }
+          subtitle={`Saved under ${formatMeetingLabel(selectedMeeting)} for today`}
+        />
+      )}
 
-      <div className="relative w-full max-w-md bg-[#111216] rounded-2xl border border-zinc-800 p-5 sm:p-6 my-auto z-10 overflow-hidden max-h-[92dvh] overflow-y-auto custom-scrollbar animate-modal-in">
-        {submittedCount !== null && (
-          <FormalVerificationOverlay
-            title={
-              submittedCount === 1
-                ? '1 Lead Submitted'
-                : `${submittedCount} Leads Submitted`
-            }
-            subtitle={`Saved under ${formatMeetingLabel(selectedMeeting)} for today`}
-          />
-        )}
-
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 pb-4 border-b border-zinc-800">
+      {/* Full-Screen Top Header */}
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#09090b] border border-zinc-800 text-indigo-400 flex items-center justify-center shrink-0">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#111216] hover:bg-[#181a20] border border-zinc-800 text-zinc-200 flex items-center justify-center transition-colors shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="w-10 h-10 rounded-xl bg-[#111216] border border-zinc-800 text-indigo-400 flex items-center justify-center shrink-0 hidden sm:flex">
               <UserPlus size={18} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-bold text-white truncate">Lead Name</h3>
+              <h3 className="text-base sm:text-lg font-bold text-white truncate">Lead Name</h3>
               <p className="text-xs text-zinc-400 truncate">
-                Submit up to 6 lead names at once
+                Submit up to 6 lead names at once · {member.name}
               </p>
             </div>
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="p-2 text-zinc-500 hover:text-white rounded-lg transition-colors shrink-0"
+            className="min-w-[44px] min-h-[44px] bg-[#111216] hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors border border-zinc-800 flex items-center justify-center shrink-0"
             aria-label="Close"
           >
             <X size={18} />
           </button>
         </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="bg-[#111216] rounded-2xl border border-zinc-800 p-5 sm:p-6">
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4 pt-4">
@@ -414,7 +447,8 @@ export function LeadNameModal({
             </div>
           )}
         </form>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
