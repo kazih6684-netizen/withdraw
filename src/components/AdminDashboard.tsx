@@ -70,6 +70,8 @@ export function AdminDashboard({
   appDownloads = [],
   downloadRedDot = false,
   leadSubmissionEnabled = true,
+  alertsReady = false,
+  onOpenPermissions,
 }: {
   user: UserProfile;
   onLogout: () => void;
@@ -83,6 +85,8 @@ export function AdminDashboard({
   appDownloads?: AppDownloadItem[];
   downloadRedDot?: boolean;
   leadSubmissionEnabled?: boolean;
+  alertsReady?: boolean;
+  onOpenPermissions?: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<
     'seat_booking' | 'sure_shot' | 'withdraw' | 'leads' | 'members' | 'settings'
@@ -114,9 +118,9 @@ export function AdminDashboard({
       {/* Header */}
       <header className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-800/80">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#111216] border border-zinc-800 text-indigo-400 flex items-center justify-center overflow-hidden shrink-0">
+          <div className="w-10 h-10 rounded-full bg-[#111216] border border-zinc-800 text-indigo-400 flex items-center justify-center overflow-hidden shrink-0">
             {appLogoUrl ? (
-              <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover" />
+              <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover rounded-full" />
             ) : (
               <ShieldCheck size={18} />
             )}
@@ -131,6 +135,25 @@ export function AdminDashboard({
 
         <div className="flex items-center gap-2 shrink-0">
           <PWAInstallButton isInstalled={isPWAInstalled} onClick={onOpenPWAInstall} />
+          {onOpenPermissions && (
+            <button
+              type="button"
+              onClick={onOpenPermissions}
+              className={`min-h-[40px] px-2.5 py-2 bg-[#111216] hover:bg-zinc-800 border rounded-xl transition-colors flex items-center gap-1.5 text-xs font-medium ${
+                alertsReady
+                  ? 'border-emerald-500/30 text-emerald-400'
+                  : 'border-amber-500/35 text-amber-300'
+              }`}
+              title="Notification & Background Permissions"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  alertsReady ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              <span className="hidden md:inline">{alertsReady ? 'Alerts ON' : 'Enable Alerts'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowNotifications(!showNotifications)}
@@ -1552,14 +1575,14 @@ function AdminSettingsView({
         <div>
           <h3 className="font-bold text-base text-white">Portal Brand Logo</h3>
           <p className="text-xs text-zinc-400 mt-1">
-            Upload a custom emblem displayed on the login portal and dashboards.
+            Upload a circular logo displayed at the top of the login portal and dashboards.
           </p>
         </div>
 
         <div className="flex items-center gap-4 bg-[#09090b] p-4 rounded-xl border border-zinc-800">
-          <div className="w-16 h-16 rounded-xl bg-[#111216] border border-zinc-800 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-16 h-16 rounded-full bg-[#111216] border border-zinc-800 flex items-center justify-center shrink-0 overflow-hidden p-0.5">
             {currentLogoUrl ? (
-              <img src={currentLogoUrl} alt="App Logo" className="w-full h-full object-cover" />
+              <img src={currentLogoUrl} alt="App Logo" className="w-full h-full object-cover rounded-full" />
             ) : (
               <TrendingUp size={28} className="text-zinc-300" />
             )}

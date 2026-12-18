@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Banknote,
+  Bell,
   CheckCircle2,
   ChevronRight,
   Delete,
@@ -76,6 +77,10 @@ export function UserDashboard({
   appDownloads = [],
   downloadRedDot = false,
   leadSubmissionEnabled = true,
+  persistedMemberId = null,
+  onActiveMemberChange,
+  alertsReady = false,
+  onOpenPermissions,
 }: {
   user: UserProfile | null;
   onLogout: () => void;
@@ -89,6 +94,10 @@ export function UserDashboard({
   appDownloads?: AppDownloadItem[];
   downloadRedDot?: boolean;
   leadSubmissionEnabled?: boolean;
+  persistedMemberId?: string | null;
+  onActiveMemberChange?: (member: TeamMember | null) => void;
+  alertsReady?: boolean;
+  onOpenPermissions?: () => void;
 }) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [pinTargetMember, setPinTargetMember] = useState<TeamMember | null>(null);
@@ -170,6 +179,7 @@ export function UserDashboard({
       if (target) {
         setActiveTab(target.role);
         setActiveMember(target);
+        onActiveMemberChange?.(target);
         setBiometricFeedback(null);
         setShowOptionModal(true);
         onClearAutoUnlock?.();
@@ -177,11 +187,24 @@ export function UserDashboard({
     }
   }, [autoUnlockMemberId, members, onClearAutoUnlock]);
 
+  // Restore persisted member login automatically on app restart without auto-opening modal
+  useEffect(() => {
+    if (!autoUnlockMemberId && !activeMember && persistedMemberId && members.length > 0) {
+      const restored = members.find((m) => m.id === persistedMemberId);
+      if (restored) {
+        setActiveTab(restored.role);
+        setActiveMember(restored);
+        onActiveMemberChange?.(restored);
+      }
+    }
+  }, [persistedMemberId, members, autoUnlockMemberId]);
+
   useEffect(() => {
     if (activeMember) {
       const latest = members.find((m) => m.id === activeMember.id);
       if (latest) {
         setActiveMember(latest);
+        onActiveMemberChange?.(latest);
       }
     }
   }, [members]);
@@ -215,6 +238,7 @@ export function UserDashboard({
       setMemberPinSuccess(true);
       setTimeout(() => {
         setActiveMember(pinTargetMember);
+        onActiveMemberChange?.(pinTargetMember);
         setPinTargetMember(null);
         setMemberPinSuccess(false);
         setShowOptionModal(true);
@@ -253,6 +277,7 @@ export function UserDashboard({
         setMemberPinSuccess(true);
         setTimeout(() => {
           setActiveMember(pinTargetMember);
+          onActiveMemberChange?.(pinTargetMember);
           setPinTargetMember(null);
           setMemberPinSuccess(false);
           setShowOptionModal(true);
@@ -360,9 +385,9 @@ export function UserDashboard({
       {/* Header */}
       <header className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-800/80">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#111216] border border-zinc-800 flex items-center justify-center overflow-hidden shrink-0">
+          <div className="w-10 h-10 rounded-full bg-[#111216] border border-zinc-800 flex items-center justify-center overflow-hidden shrink-0">
             {appLogoUrl ? (
-              <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover" />
+              <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover rounded-full" />
             ) : (
               <TrendingUp size={18} className="text-zinc-200" />
             )}
@@ -378,6 +403,26 @@ export function UserDashboard({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onOpenPermissions && (
+            <button
+              type="button"
+              onClick={onOpenPermissions}
+              className={`min-h-[40px] px-2.5 py-2 bg-[#111216] hover:bg-zinc-800 border rounded-xl transition-colors flex items-center gap-1.5 text-xs font-medium ${
+                alertsReady
+                  ? 'border-emerald-500/30 text-emerald-400'
+                  : 'border-amber-500/35 text-amber-300'
+              }`}
+              title="Notification & Background Permissions"
+              aria-label="Notification and Background Permissions"
+            >
+              <Bell size={15} />
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  alertsReady ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+            </button>
+          )}
           <PWAInstallButton isInstalled={isPWAInstalled} onClick={onOpenPWAInstall} />
           {isAdminSession && (
             <button
@@ -444,6 +489,43 @@ export function UserDashboard({
         </div>
       </div>
 
+      {/* Signed-in Active Account Bar */}
+      {activeMember && (
+        <div className="bg-[#111216] border border-emerald-500/25 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <MemberDesignBadge name={activeMember.name} role={activeMember.role} size="md" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-emerald-400 uppercase tracking-wider">
+                Signed In Account
+              </p>
+              <h3 className="text-sm font-bold text-white truncate">{activeMember.name}</h3>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setBiometricFeedback(null);
+                setShowOptionModal(true);
+              }}
+              className="min-h-[38px] px-3.5 py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg text-xs font-semibold transition-colors"
+            >
+              Open Menu
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMember(null);
+                onActiveMemberChange?.(null);
+              }}
+              className="min-h-[38px] px-3 py-2 bg-[#09090b] hover:bg-zinc-800 border border-zinc-800 text-zinc-300 rounded-lg text-xs font-medium transition-colors"
+            >
+              Switch ID
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Member Directory Grid */}
       <div className="flex-1">
         {filteredMembers.length > 0 ? (
@@ -452,8 +534,19 @@ export function UserDashboard({
               <button
                 key={member.id}
                 type="button"
-                onClick={() => handleMemberClick(member)}
-                className="bg-[#111216] hover:bg-[#181a20] p-4 rounded-xl border border-zinc-800 hover:border-zinc-700 text-left flex items-center justify-between transition-colors group"
+                onClick={() => {
+                  if (activeMember?.id === member.id) {
+                    setBiometricFeedback(null);
+                    setShowOptionModal(true);
+                  } else {
+                    handleMemberClick(member);
+                  }
+                }}
+                className={`bg-[#111216] hover:bg-[#181a20] p-4 rounded-xl border text-left flex items-center justify-between transition-colors group ${
+                  activeMember?.id === member.id
+                    ? 'border-emerald-500/40'
+                    : 'border-zinc-800 hover:border-zinc-700'
+                }`}
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <MemberDesignBadge

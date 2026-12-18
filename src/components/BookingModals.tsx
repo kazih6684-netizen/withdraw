@@ -899,6 +899,9 @@ export function SeatBookingModal({
         whatsappNumber: whatsappNumber,
         paymentMethod: paymentMethod,
         note: `Seat Booking via ${paymentMethod}`,
+        submittedByUid: member.id,
+        submittedByName: member.name,
+        submittedByRole: member.role,
         status: 'pending',
         createdAt: serverTimestamp(),
       });
@@ -918,6 +921,7 @@ export function SeatBookingModal({
         trxDigit: trxDigit || '',
         whatsappNumber: whatsappNumber,
         paymentMethod: paymentMethod,
+        submittedByUid: member.id,
         status: 'pending',
         createdAt: new Date(),
       };
@@ -1105,6 +1109,9 @@ export function WithdrawModal({
         amount: Number(amount),
         paymentMethod: paymentMethod,
         note: note,
+        submittedByUid: member.id,
+        submittedByName: member.name,
+        submittedByRole: member.role,
         status: 'pending',
         createdAt: serverTimestamp(),
       });

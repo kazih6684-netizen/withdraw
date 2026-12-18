@@ -140,11 +140,11 @@ export const PWAInstallModal: React.FC<{
         </button>
 
         <div className="flex flex-col items-center text-center pt-1">
-          <div className="w-14 h-14 rounded-xl border border-zinc-700 bg-[#09090b] p-1 overflow-hidden">
+          <div className="w-16 h-16 rounded-full border border-zinc-700 bg-[#09090b] p-1 overflow-hidden">
             <img
               src={appLogoUrl || '/pwa-192x192.png'}
               alt="Unity Earning"
-              className="w-full h-full object-cover rounded-lg"
+              className="w-full h-full object-cover rounded-full"
             />
           </div>
 

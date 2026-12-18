@@ -206,9 +206,9 @@ export function LandingPage({
     <div className="w-full max-w-[390px] mx-auto flex flex-col items-center justify-center select-none gap-3">
       {/* Brand Header */}
       <div className="text-center space-y-1.5">
-        <div className="w-14 h-14 sm:w-16 sm:h-16 bg-[#111216] rounded-xl mx-auto flex items-center justify-center border border-zinc-800 overflow-hidden p-1">
+        <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] bg-[#111216] rounded-full mx-auto flex items-center justify-center border border-zinc-800 overflow-hidden p-1">
           {appLogoUrl ? (
-            <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover rounded-lg" />
+            <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover rounded-full" />
           ) : (
             <TrendingUp size={26} className="text-zinc-100" />
           )}

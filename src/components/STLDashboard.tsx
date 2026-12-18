@@ -19,9 +19,9 @@ export function STLDashboard({
       {/* Header */}
       <header className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-800/80">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#111216] border border-zinc-800 text-emerald-400 flex items-center justify-center overflow-hidden shrink-0">
+          <div className="w-9 h-9 rounded-full bg-[#111216] border border-zinc-800 text-emerald-400 flex items-center justify-center overflow-hidden shrink-0">
             {appLogoUrl ? (
-              <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover" />
+              <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover rounded-full" />
             ) : (
               <ClipboardList size={18} />
             )}
