@@ -70,6 +70,7 @@ import {
   registerBiometricCredential,
   removeLocalBiometricCredential,
 } from '../utils/biometrics';
+import { generatePinSalt, hashAdminPin, safeFetchJson } from '../utils/adminPin';
 import {
   LogoMakerServiceIcon,
   MeetingTimeInvoiceServiceIcon,
@@ -1727,6 +1728,12 @@ function AdminSettingsView({
   const [settingsGroup, setSettingsGroup] = useState<'all' | 'security' | 'portal' | 'cleanup'>(
     'all'
   );
+  const [adminPinInput, setAdminPinInput] = useState('');
+  const [adminPinSaving, setAdminPinSaving] = useState(false);
+  const [adminPinSaved, setAdminPinSaved] = useState(false);
+  const [adminPinError, setAdminPinError] = useState('');
+  const [hasCustomAdminPin, setHasCustomAdminPin] = useState(false);
+  const [customAdminPinLen, setCustomAdminPinLen] = useState<number | null>(null);
   const [adminSecretStatus, setAdminSecretStatus] = useState<'loading' | 'env' | 'unconfigured'>(
     'loading'
   );
@@ -1734,15 +1741,16 @@ function AdminSettingsView({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/admin-status', { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data: { configured?: boolean; source?: string }) => {
-        if (!active) return;
-        setAdminSecretStatus(data.configured && data.source === 'env' ? 'env' : 'unconfigured');
-      })
-      .catch(() => {
-        if (active) setAdminSecretStatus('unconfigured');
-      });
+    void safeFetchJson<{ configured?: boolean; source?: string }>('/api/auth/admin-status', {
+      cache: 'no-store',
+    }).then((result) => {
+      if (!active) return;
+      if (result.reachable && result.data?.configured && result.data.source === 'env') {
+        setAdminSecretStatus('env');
+      } else {
+        setAdminSecretStatus('unconfigured');
+      }
+    });
     return () => {
       active = false;
     };
@@ -1756,6 +1764,12 @@ function AdminSettingsView({
           const data = snap.data();
           if (data.userPin) setPin(data.userPin);
           if (data.stlPin) setStlPin(data.stlPin);
+          if (data.adminPinHash && data.adminPinSalt) {
+            setHasCustomAdminPin(true);
+            setCustomAdminPinLen(
+              typeof data.adminPinLength === 'number' ? data.adminPinLength : 6
+            );
+          }
           if (data.logoUrl !== undefined) setCurrentLogoUrl(data.logoUrl);
           if (data.adminFingerprintEnabled !== undefined) {
             setAdminFingerprintEnabled(Boolean(data.adminFingerprintEnabled));
@@ -1895,6 +1909,41 @@ function AdminSettingsView({
       setPinError(err?.message || 'Failed to update global PIN.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveAdminPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = adminPinInput.replace(/\D/g, '').slice(0, 8);
+    if (cleaned.length < 4 || cleaned.length > 8) {
+      setAdminPinError('Admin PIN must be between 4 and 8 digits.');
+      return;
+    }
+    setAdminPinSaving(true);
+    setAdminPinError('');
+    setAdminPinSaved(false);
+    try {
+      const salt = generatePinSalt();
+      const hash = await hashAdminPin(cleaned, salt);
+      await setDoc(
+        doc(db, 'settings', 'config'),
+        {
+          adminPinHash: hash,
+          adminPinSalt: salt,
+          adminPinLength: cleaned.length,
+        },
+        { merge: true }
+      );
+      setHasCustomAdminPin(true);
+      setCustomAdminPinLen(cleaned.length);
+      setAdminPinInput('');
+      setAdminPinSaved(true);
+      setTimeout(() => setAdminPinSaved(false), 3000);
+    } catch (err: any) {
+      console.error(err);
+      setAdminPinError(err?.message || 'Failed to save Admin PIN.');
+    } finally {
+      setAdminPinSaving(false);
     }
   };
 
@@ -2254,41 +2303,74 @@ function AdminSettingsView({
             </h4>
           </div>
 
-          {/* Permanent Admin Passcode Status Card */}
-          <div className="bg-[#111216] p-5 rounded-2xl border border-zinc-800 lg:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
-                  adminSecretStatus === 'env'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                    : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+          {/* Admin Login PIN (4-8 digits, stored securely as salted hash in Firestore) */}
+          <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4 lg:col-span-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                    hasCustomAdminPin || adminSecretStatus === 'env'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                      : 'bg-sky-500/10 border-sky-500/30 text-sky-400'
+                  }`}
+                >
+                  <KeyRound size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-white">Admin Login PIN (4–8 Digits)</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                    Set or update your Admin login PIN directly here. It is stored encrypted and works immediately on both phone and computer.
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg border shrink-0 self-start sm:self-center whitespace-nowrap ${
+                  hasCustomAdminPin
+                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                    : adminSecretStatus === 'env'
+                    ? 'bg-sky-500/10 border-sky-500/25 text-sky-300'
+                    : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
                 }`}
               >
-                <KeyRound size={18} />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm text-white">Permanent Admin PIN Protection</h3>
-                <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                  Admin login cannot be changed from inside the app or by visitors. It is controlled exclusively by the server secret{' '}
-                  <span className="font-mono text-zinc-200">ADMIN_PASSCODE</span> in Settings → Secrets.
-                </p>
-              </div>
+                {hasCustomAdminPin
+                  ? `Active (${customAdminPinLen || 6} digits)`
+                  : adminSecretStatus === 'env'
+                  ? 'Secret Active'
+                  : 'Not Set Yet'}
+              </span>
             </div>
-            <span
-              className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg border shrink-0 self-start sm:self-center whitespace-nowrap ${
-                adminSecretStatus === 'env'
-                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
-                  : adminSecretStatus === 'loading'
-                  ? 'bg-zinc-900 border-zinc-800 text-zinc-400'
-                  : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
-              }`}
-            >
-              {adminSecretStatus === 'env'
-                ? 'Locked & Active'
-                : adminSecretStatus === 'loading'
-                ? 'Checking...'
-                : 'Set in Secrets'}
-            </span>
+
+            <form onSubmit={handleSaveAdminPin} className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                value={adminPinInput}
+                onChange={(e) => {
+                  setAdminPinError('');
+                  setAdminPinInput(e.target.value.replace(/\D/g, '').slice(0, 8));
+                }}
+                placeholder="Enter new 4–8 digit Admin PIN"
+                className="flex-1 min-h-[48px] bg-[#09090b] border border-zinc-800 focus:border-sky-500 rounded-xl py-3 px-4 text-lg tracking-widest font-mono tabular-nums text-white placeholder:text-sm placeholder:tracking-normal placeholder:font-sans placeholder:text-zinc-500 focus:outline-none transition-colors"
+              />
+              <button
+                type="submit"
+                disabled={adminPinSaving || adminPinInput.length < 4}
+                className="sm:w-52 min-h-[48px] py-2.5 px-5 bg-sky-600 text-white hover:bg-sky-500 disabled:opacity-50 transition-colors rounded-xl font-semibold flex items-center justify-center gap-2 text-xs uppercase tracking-wider shrink-0"
+              >
+                {adminPinSaving ? (
+                  'Saving...'
+                ) : adminPinSaved ? (
+                  <>
+                    <CheckCircle2 size={16} />
+                    <span>Admin PIN Saved</span>
+                  </>
+                ) : (
+                  'Save Admin PIN'
+                )}
+              </button>
+            </form>
+            {adminPinError && <p className="text-xs text-rose-400">{adminPinError}</p>}
           </div>
 
           {/* Global User Login PIN */}

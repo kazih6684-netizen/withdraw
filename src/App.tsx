@@ -23,6 +23,7 @@ import { OfflineIndicator, PWAInstallModal } from './components/PWAInstallModal'
 import { FormalSplashLoader } from './components/FormalLoader';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { usePWAInstall } from './hooks/usePWAInstall';
+import { safeFetchJson } from './utils/adminPin';
 
 const SESSION_KEYS = {
   LEGACY_ADMIN: 'unity_admin_session',
@@ -70,6 +71,9 @@ export default function App() {
   const [autoUnlockMemberId, setAutoUnlockMemberId] = useState<string | null>(null);
   const [userPinConfig, setUserPinConfig] = useState<string>('1234');
   const [stlPinConfig, setStlPinConfig] = useState<string>('5678');
+  const [adminPinHash, setAdminPinHash] = useState<string>('');
+  const [adminPinSalt, setAdminPinSalt] = useState<string>('');
+  const [adminPinLength, setAdminPinLength] = useState<number>(6);
   const [appLogoUrl, setAppLogoUrl] = useState<string>('');
   const [appDownloads, setAppDownloads] = useState<AppDownloadItem[]>([]);
   const [downloadRedDot, setDownloadRedDot] = useState<boolean>(false);
@@ -92,24 +96,20 @@ export default function App() {
     }
   }, [pwa.isStandalone]);
 
-  // Verify in-memory token with server when present
+  // Verify in-memory token with server when present (skip gracefully on static shared deployments)
   useEffect(() => {
     if (!adminToken) return;
     let cancelled = false;
-    fetch('/api/auth/admin-verify', {
+    void safeFetchJson<{ ok?: boolean; valid?: boolean }>('/api/auth/admin-verify', {
       headers: { Authorization: `Bearer ${adminToken}` },
       cache: 'no-store',
-    })
-      .then((res) => {
-        if (!cancelled && !res.ok) {
-          setAdminToken(null);
-          setIsAdminSession(false);
-          setView((prev) => (prev === 'admin' ? 'landing' : prev));
-        }
-      })
-      .catch(() => {
-        // Keep current session on transient offline state
-      });
+    }).then((result) => {
+      if (!cancelled && result.reachable && !result.ok) {
+        setAdminToken(null);
+        setIsAdminSession(false);
+        setView((prev) => (prev === 'admin' ? 'landing' : prev));
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -123,6 +123,25 @@ export default function App() {
           const data = snap.data();
           if (data.userPin) setUserPinConfig(data.userPin);
           if (data.stlPin) setStlPinConfig(data.stlPin);
+          if (typeof data.adminPinHash === 'string') {
+            setAdminPinHash(data.adminPinHash);
+          } else {
+            setAdminPinHash('');
+          }
+          if (typeof data.adminPinSalt === 'string') {
+            setAdminPinSalt(data.adminPinSalt);
+          } else {
+            setAdminPinSalt('');
+          }
+          if (
+            typeof data.adminPinLength === 'number' &&
+            data.adminPinLength >= 4 &&
+            data.adminPinLength <= 8
+          ) {
+            setAdminPinLength(data.adminPinLength);
+          } else {
+            setAdminPinLength(6);
+          }
           if (data.logoUrl !== undefined) setAppLogoUrl(data.logoUrl);
           if (Array.isArray(data.appDownloads)) {
             setAppDownloads(data.appDownloads);
@@ -387,6 +406,9 @@ export default function App() {
               onAdminLogin={handleAdminAuthSuccess}
               userPinConfig={userPinConfig}
               stlPinConfig={stlPinConfig}
+              adminPinHash={adminPinHash}
+              adminPinSalt={adminPinSalt}
+              adminPinLength={adminPinLength}
               appLogoUrl={appLogoUrl}
             />
           )}

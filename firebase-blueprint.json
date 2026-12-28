@@ -90,6 +90,9 @@
       "properties": {
         "userPin": { "type": "string", "maxLength": 20 },
         "stlPin": { "type": "string", "pattern": "^\\d{4}$" },
+        "adminPinHash": { "type": "string", "maxLength": 128 },
+        "adminPinSalt": { "type": "string", "maxLength": 64 },
+        "adminPinLength": { "type": "number", "minimum": 4, "maximum": 8 },
         "logoUrl": { "type": "string", "maxLength": 1048576 },
         "leadSubmissionEnabled": { "type": "boolean" },
         "downloadRedDot": { "type": "boolean" },

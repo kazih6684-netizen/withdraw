@@ -151,6 +151,9 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'userPin',
           'stlPin',
+          'adminPinHash',
+          'adminPinSalt',
+          'adminPinLength',
           'logoUrl',
           'leadSubmissionEnabled',
           'downloadRedDot',
@@ -170,6 +173,9 @@ service cloud.firestore {
         ])
         && isOptionalString(data, 'userPin', 20)
         && (!('stlPin' in data) || (data.stlPin is string && data.stlPin.matches('^\\d{4}$')))
+        && isOptionalString(data, 'adminPinHash', 128)
+        && isOptionalString(data, 'adminPinSalt', 64)
+        && (!('adminPinLength' in data) || (data.adminPinLength is number && data.adminPinLength >= 4 && data.adminPinLength <= 8))
         && isOptionalString(data, 'logoUrl', 1048576)
         && (!('leadSubmissionEnabled' in data) || data.leadSubmissionEnabled is bool)
         && (!('downloadRedDot' in data) || data.downloadRedDot is bool)

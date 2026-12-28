@@ -17,6 +17,7 @@ import {
 } from '../utils/biometrics';
 import { FormalVerificationOverlay } from './FormalLoader';
 import { playKeypadTone } from '../utils/sound';
+import { safeFetchJson, verifyAdminPinHash } from '../utils/adminPin';
 
 export function LandingPage({
   onEnter,
@@ -24,12 +25,18 @@ export function LandingPage({
   onAdminLogin,
   userPinConfig,
   stlPinConfig = '5678',
+  adminPinHash = '',
+  adminPinSalt = '',
+  adminPinLength = 6,
 }: {
   onEnter: (memberId?: string) => void;
   onSTLLogin: () => void;
   onAdminLogin: (token?: string) => void;
   userPinConfig: string;
   stlPinConfig?: string;
+  adminPinHash?: string;
+  adminPinSalt?: string;
+  adminPinLength?: number;
   appLogoUrl?: string;
 }) {
   const [loginMode, setLoginMode] = useState<'user' | 'stl' | 'admin'>('user');
@@ -42,12 +49,21 @@ export function LandingPage({
   const [biometricLoading, setBiometricLoading] = useState(false);
   const [biometricMessage, setBiometricMessage] = useState<string | null>(null);
 
+  const hasFirestoreAdminPin = Boolean(adminPinHash && adminPinSalt);
+  const clampedAdminLength =
+    typeof adminPinLength === 'number' && adminPinLength >= 4 && adminPinLength <= 8
+      ? adminPinLength
+      : 6;
+
   const expectedLength =
     loginMode === 'admin'
-      ? 6
+      ? hasFirestoreAdminPin
+        ? clampedAdminLength
+        : 6
       : loginMode === 'stl'
       ? stlPinConfig?.length || 4
       : userPinConfig?.length || 4;
+  const maxEntryLength = loginMode === 'admin' && !hasFirestoreAdminPin ? 8 : expectedLength;
 
   const modeTheme =
     loginMode === 'stl'
@@ -59,7 +75,7 @@ export function LandingPage({
           dotFilled: 'bg-emerald-400',
           cta: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_6px_20px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]',
           title: 'STL Access PIN',
-          desc: `Enter your ${expectedLength}-digit STL passcode`,
+          desc: `Enter your ${expectedLength}-digit STL PIN`,
           ctaLabel: 'Sign In to STL',
           successLabel: 'Opening STL Portal...',
         }
@@ -71,10 +87,12 @@ export function LandingPage({
           slotCurrent: 'border-sky-400/45 bg-[#0A0C10] shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)]',
           dotFilled: 'bg-sky-400',
           cta: 'bg-sky-600 hover:bg-sky-500 text-white shadow-[0_6px_20px_rgba(2,132,199,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]',
-          title: 'Admin Console',
-          desc: 'Enter your 6-digit administrator passcode',
+          title: 'Admin Access PIN',
+          desc: hasFirestoreAdminPin
+            ? `Enter your ${clampedAdminLength}-digit Admin PIN`
+            : 'Enter your Admin PIN (4–8 digits)',
           ctaLabel: 'Sign In to Admin',
-          successLabel: 'Opening Admin Console...',
+          successLabel: 'Opening Admin...',
         }
       : {
           topBorder: 'border-t-indigo-500',
@@ -118,12 +136,12 @@ export function LandingPage({
     }, 950);
   }, []);
 
-  const verifyAdminPasscode = useCallback(
+  const verifyAdminPin = useCallback(
     async (candidatePin: string) => {
       if (submitting || isSuccess) return;
       const cleanPin = candidatePin.replace(/\D/g, '');
-      if (cleanPin.length !== 6) {
-        triggerError('Enter your 6-digit administrator passcode.');
+      if (cleanPin.length < 4 || cleanPin.length > 8) {
+        triggerError('Enter a valid 4 to 8 digit Admin PIN.');
         return;
       }
 
@@ -131,30 +149,53 @@ export function LandingPage({
       setError(false);
       setErrorMessage(null);
       try {
-        const res = await fetch('/api/auth/admin-login', {
+        // 1. Primary: Verify against hashed Admin PIN stored in Firestore settings/config
+        //    (works across phone, PWA, Shared App URL, and Dev URL without server crashes)
+        if (hasFirestoreAdminPin) {
+          const valid = await verifyAdminPinHash(cleanPin, adminPinSalt, adminPinHash);
+          if (valid) {
+            triggerSuccess(() => onAdminLogin(), 'Opening Admin...');
+            return;
+          }
+          triggerError('Incorrect Admin PIN. Please try again.');
+          return;
+        }
+
+        // 2. Fallback: Safely check server ADMIN_PASSCODE if backend API returns JSON
+        const result = await safeFetchJson<{
+          ok?: boolean;
+          token?: string;
+          error?: string;
+        }>('/api/auth/admin-login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ passcode: cleanPin }),
         });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          token?: string;
-          error?: string;
-        };
 
-        if (!res.ok || !data.ok || !data.token) {
-          triggerError(data.error || 'Incorrect passcode. Please try again.');
+        if (result.reachable && result.data) {
+          if (!result.ok || !result.data.ok || !result.data.token) {
+            triggerError(result.data.error || 'Incorrect Admin PIN. Please try again.');
+            return;
+          }
+          triggerSuccess(() => onAdminLogin(result.data!.token), 'Opening Admin...');
           return;
         }
 
-        triggerSuccess(() => onAdminLogin(data.token), 'Opening Admin Console...');
-      } catch {
-        triggerError('Unable to verify passcode right now. Please try again.');
+        triggerError('Admin PIN not set yet. Unlock with Fingerprint to set it in Settings.');
       } finally {
         setSubmitting(false);
       }
     },
-    [isSuccess, onAdminLogin, submitting, triggerError, triggerSuccess]
+    [
+      adminPinHash,
+      adminPinSalt,
+      hasFirestoreAdminPin,
+      isSuccess,
+      onAdminLogin,
+      submitting,
+      triggerError,
+      triggerSuccess,
+    ]
   );
 
   const handleKeypadPress = useCallback(
@@ -176,7 +217,7 @@ export function LandingPage({
         return;
       }
 
-      if (pin.length < expectedLength) {
+      if (pin.length < maxEntryLength) {
         playKeypadTone('digit', key);
         const newPin = pin + key;
         setPin(newPin);
@@ -184,8 +225,8 @@ export function LandingPage({
         setErrorMessage(null);
 
         if (loginMode === 'admin') {
-          if (newPin.length >= 6) {
-            void verifyAdminPasscode(newPin);
+          if (hasFirestoreAdminPin && newPin.length === clampedAdminLength) {
+            void verifyAdminPin(newPin);
           }
         } else if (loginMode === 'stl') {
           if (newPin === stlPinConfig) {
@@ -203,9 +244,12 @@ export function LandingPage({
       }
     },
     [
+      clampedAdminLength,
       expectedLength,
+      hasFirestoreAdminPin,
       isSuccess,
       loginMode,
+      maxEntryLength,
       onEnter,
       onSTLLogin,
       pin,
@@ -214,7 +258,7 @@ export function LandingPage({
       triggerError,
       triggerSuccess,
       userPinConfig,
-      verifyAdminPasscode,
+      verifyAdminPin,
     ]
   );
 
@@ -223,7 +267,7 @@ export function LandingPage({
     if (isSuccess || submitting) return;
 
     if (loginMode === 'admin') {
-      void verifyAdminPasscode(pin);
+      void verifyAdminPin(pin);
     } else if (loginMode === 'stl') {
       if (pin === stlPinConfig) {
         triggerSuccess(onSTLLogin, 'Opening STL Portal...');
@@ -277,19 +321,13 @@ export function LandingPage({
       const matched = await authenticateBiometric(loginMode);
 
       if (loginMode === 'admin') {
-        const statusRes = await fetch('/api/auth/admin-status', { cache: 'no-store' });
-        const statusData = (await statusRes.json()) as { configured?: boolean };
-        if (!statusData.configured) {
-          setBiometricMessage('Admin login is locked until ADMIN_PASSCODE is configured.');
-          return;
-        }
         const snap = await getDoc(doc(db, 'settings', 'config'));
         if (snap.exists() && snap.data().adminFingerprintEnabled === false) {
           removeLocalBiometricCredential('admin');
-          setBiometricMessage('Admin fingerprint lock was disabled. Enter passcode.');
+          setBiometricMessage('Admin fingerprint lock was disabled. Enter PIN.');
           return;
         }
-        triggerSuccess(() => onAdminLogin(), 'Biometric verified · Opening Console...');
+        triggerSuccess(() => onAdminLogin(), 'Biometric verified · Opening Admin...');
       } else {
         if (!matched.memberId) {
           setBiometricMessage('Member profile reference missing. Please enter PIN.');
@@ -453,13 +491,14 @@ export function LandingPage({
               error ? 'animate-formal-shake' : ''
             }`}
           >
-            {Array.from({ length: expectedLength }).map((_, idx) => {
+            {Array.from({ length: Math.max(expectedLength, pin.length) }).map((_, idx) => {
               const isFilled = idx < pin.length;
               const isCurrent = idx === pin.length;
+              const compactSlots = Math.max(expectedLength, pin.length) >= 7;
               return (
                 <div
                   key={idx}
-                  className={`w-10 h-11 rounded-xl flex items-center justify-center transition-all duration-150 border-[1.5px] ${
+                  className={`${compactSlots ? 'w-8 h-10' : 'w-10 h-11'} rounded-xl flex items-center justify-center transition-all duration-150 border-[1.5px] ${
                     isSuccess
                       ? 'border-emerald-400 bg-emerald-500/20'
                       : error
@@ -496,7 +535,7 @@ export function LandingPage({
                 {biometricMessage}
               </p>
             ) : submitting ? (
-              <p className="text-zinc-300 text-xs font-medium">Verifying passcode...</p>
+              <p className="text-zinc-300 text-xs font-medium">Verifying PIN...</p>
             ) : isSuccess ? (
               <p className="text-emerald-400 text-xs font-semibold">Access granted.</p>
             ) : (
