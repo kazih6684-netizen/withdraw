@@ -15,7 +15,7 @@ import {
   collection,
   db,
   doc,
-  handleFirestoreError,
+  logFirestoreError,
   OperationType,
   serverTimestamp,
   updateDoc,
@@ -192,8 +192,7 @@ export function LeadNameModal({
       setSubmittedCount(filledLeads.length);
       setLeadInputs(['', '', '', '', '', '']);
     } catch (err) {
-      console.error('Lead submit error:', err);
-      handleFirestoreError(err, OperationType.CREATE, 'leads');
+      logFirestoreError(err, OperationType.CREATE, 'leads');
       setError('Failed to submit lead names. Please try again.');
     } finally {
       setSubmitting(false);
@@ -308,7 +307,7 @@ export function LeadNameModal({
         <div className="bg-[#111216] rounded-2xl border border-zinc-800 p-5 sm:p-6">
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Meeting Selector (permanently remembered on member account) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">

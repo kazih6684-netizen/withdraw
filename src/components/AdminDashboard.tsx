@@ -1,18 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bell,
   Calendar,
   Check,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Download,
   Edit2,
+  ExternalLink,
   Eye,
   Fingerprint,
+  KeyRound,
+  Link2,
   LogOut,
   Plus,
   RotateCcw,
+  Search,
+  Settings,
   ShieldCheck,
   ShieldOff,
   Smartphone,
@@ -21,6 +26,7 @@ import {
   Upload,
   User as UserIcon,
   Users,
+  Wallet,
   X,
   XCircle,
   Zap,
@@ -33,6 +39,8 @@ import {
   doc,
   getDoc,
   handleFirestoreError,
+  limit,
+  logFirestoreError,
   onSnapshot,
   OperationType,
   orderBy,
@@ -44,41 +52,57 @@ import {
 import { AppDownloadItem, RequestData, TeamMember, UserProfile } from '../types';
 import { TRANSLATIONS } from '../constants';
 import { MemberDesignBadge } from './MemberDesignBadge';
-import { PWAInstallButton } from './PWAInstallModal';
 import { CountdownTimer, StatusBadge } from './SharedUI';
-import { compressAndConvertToBase64, formatBDT, getTimestampMs } from '../utils/helpers';
+import {
+  compressAndConvertToBase64,
+  formatBDT,
+  getLocalDateKey,
+  getTimestampMs,
+  sanitizeHttpUrl,
+} from '../utils/helpers';
 import { clearAllLeads, LeadsView } from './LeadsView';
 import { AdminDownloadsCard } from './AppDownloadsModal';
-import { sendPushToMember } from '../utils/notifications';
+import { ClearDataModal } from './ClearDataModal';
+import { clearRequestsByScope, clearTeamMembersByRole } from '../utils/adminDataActions';
 import {
   getAdminLocalCredential,
   isBiometricSupported,
   registerBiometricCredential,
   removeLocalBiometricCredential,
 } from '../utils/biometrics';
+import {
+  LogoMakerServiceIcon,
+  MeetingTimeInvoiceServiceIcon,
+  OfferPortfolioServiceIcon,
+  PaymentCheckerServiceIcon,
+  PremiumWorkServiceIcon,
+  RefundRequestServiceIcon,
+  RulesServiceIcon,
+  SubAdminApplyServiceIcon,
+} from './ServiceIcons';
 
 // --- Admin Dashboard ---
 
 export function AdminDashboard({
   onLogout,
-  notifications,
-  showNotifications,
-  setShowNotifications,
+  requests = [],
   onUserView,
   appLogoUrl,
-  isPWAInstalled,
-  onOpenPWAInstall,
   appDownloads = [],
   downloadRedDot = false,
   leadSubmissionEnabled = true,
-  alertsReady = false,
-  onOpenPermissions,
+  paymentCheckerUrl = '',
+  meetingTimeInvoiceUrl = '',
+  premiumWorkUrl = '',
+  rulesUrl = '',
+  logoMakerUrl = '',
+  offerPortfolioUrl = '',
+  subAdminApplyUrl = '',
+  refundRequestUrl = '',
 }: {
   user: UserProfile;
   onLogout: () => void;
-  notifications: RequestData[];
-  showNotifications: boolean;
-  setShowNotifications: (s: boolean) => void;
+  requests?: RequestData[];
   onUserView: () => void;
   appLogoUrl?: string;
   isPWAInstalled: boolean;
@@ -86,11 +110,17 @@ export function AdminDashboard({
   appDownloads?: AppDownloadItem[];
   downloadRedDot?: boolean;
   leadSubmissionEnabled?: boolean;
-  alertsReady?: boolean;
-  onOpenPermissions?: () => void;
+  paymentCheckerUrl?: string;
+  meetingTimeInvoiceUrl?: string;
+  premiumWorkUrl?: string;
+  rulesUrl?: string;
+  logoMakerUrl?: string;
+  offerPortfolioUrl?: string;
+  subAdminApplyUrl?: string;
+  refundRequestUrl?: string;
 }) {
   const [activeTab, setActiveTab] = useState<
-    'seat_booking' | 'sure_shot' | 'withdraw' | 'leads' | 'members' | 'settings'
+    'seat_booking' | 'sure_shot' | 'withdraw' | 'leads' | 'members' | 'links' | 'settings'
   >('seat_booking');
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [showAddMember, setShowAddMember] = useState(false);
@@ -100,6 +130,12 @@ export function AdminDashboard({
   const [revokingFingerprintId, setRevokingFingerprintId] = useState<string | null>(null);
   const [memberToDelete, setMemberToDelete] = useState<TeamMember | null>(null);
   const [deletingMember, setDeletingMember] = useState(false);
+  const [showClearMembersModal, setShowClearMembersModal] = useState(false);
+  const [clearingMembers, setClearingMembers] = useState(false);
+  const [membersFeedback, setMembersFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -107,113 +143,145 @@ export function AdminDashboard({
       (snapshot) => {
         setMembers(snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as TeamMember)));
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'teamMembers')
+      (error) => logFirestoreError(error, OperationType.LIST, 'teamMembers')
     );
     return () => unsubscribe();
   }, []);
 
-  const pendingCount = notifications.filter((n) => n.status === 'pending').length;
+  const pendingSeatCount = requests.filter(
+    (r) => r.type === 'seat_booking' && r.status === 'pending'
+  ).length;
+  const pendingSureShotCount = requests.filter(
+    (r) => r.type === 'sure_shot' && r.status === 'pending'
+  ).length;
+  const pendingWithdrawCount = requests.filter(
+    (r) => (r.type || 'withdraw') === 'withdraw' && r.status === 'pending'
+  ).length;
+
+  const navTabs: {
+    id: typeof activeTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+    badgeTone?: string;
+  }[] = [
+    {
+      id: 'seat_booking',
+      label: 'Seat Book',
+      icon: <Calendar size={14} className="shrink-0" />,
+      badge: pendingSeatCount,
+      badgeTone: 'bg-indigo-500 text-white',
+    },
+    {
+      id: 'sure_shot',
+      label: 'Sure Shot',
+      icon: <Zap size={14} className="shrink-0" />,
+      badge: pendingSureShotCount,
+      badgeTone: 'bg-amber-500 text-zinc-950',
+    },
+    {
+      id: 'withdraw',
+      label: 'Withdraw',
+      icon: <Wallet size={14} className="shrink-0" />,
+      badge: pendingWithdrawCount,
+      badgeTone: 'bg-emerald-500 text-zinc-950',
+    },
+    {
+      id: 'leads',
+      label: 'Leads',
+      icon: <ClipboardList size={14} className="shrink-0" />,
+    },
+    {
+      id: 'members',
+      label: 'Members',
+      icon: <Users size={14} className="shrink-0" />,
+    },
+    {
+      id: 'links',
+      label: 'Links',
+      icon: <Link2 size={14} className="shrink-0" />,
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      icon: <Settings size={14} className="shrink-0" />,
+    },
+  ];
 
   return (
-    <div className="flex-1 flex flex-col gap-5">
+    <div className="flex-1 flex flex-col gap-3.5">
       {/* Header */}
-      <header className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-800/80">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-full bg-[#111216] border border-zinc-800 text-indigo-400 flex items-center justify-center overflow-hidden shrink-0">
+      <header className="flex items-center justify-between gap-2.5 pb-2 border-b border-zinc-800/80">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-400 flex items-center justify-center overflow-hidden shrink-0">
             {appLogoUrl ? (
-              <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover rounded-full" />
+              <img src={appLogoUrl} alt="Admin" className="w-full h-full object-cover" />
             ) : (
-              <ShieldCheck size={18} />
+              <ShieldCheck size={16} />
             )}
           </div>
-          <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-bold text-white truncate">Admin Console</h2>
-            <p className="text-[11px] text-zinc-500 hidden sm:block">
-              Manage requests, team access, and portal settings
-            </p>
-          </div>
+          <h2 className="text-base sm:text-lg font-bold text-white truncate leading-tight">
+            Admin
+          </h2>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <PWAInstallButton isInstalled={isPWAInstalled} onClick={onOpenPWAInstall} />
-          {onOpenPermissions && (
-            <button
-              type="button"
-              onClick={onOpenPermissions}
-              className={`min-h-[40px] px-2.5 py-2 bg-[#111216] hover:bg-zinc-800 border rounded-xl transition-colors flex items-center gap-1.5 text-xs font-medium ${
-                alertsReady
-                  ? 'border-emerald-500/30 text-emerald-400'
-                  : 'border-amber-500/35 text-amber-300'
-              }`}
-              title="Notification & Background Permissions"
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  alertsReady ? 'bg-emerald-400' : 'bg-amber-400'
-                }`}
-              />
-              <span className="hidden md:inline">{alertsReady ? 'Alerts ON' : 'Enable Alerts'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowNotifications(!showNotifications)}
-            className="min-h-[40px] px-3 py-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-xl relative transition-colors text-zinc-200 flex items-center gap-1.5 text-xs font-medium"
-            title="Pending Notifications"
-          >
-            <Bell size={16} />
-            {pendingCount > 0 && (
-              <span className="font-mono tabular-nums text-[11px] font-semibold px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                {pendingCount}
-              </span>
-            )}
-          </button>
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onUserView}
-            className="min-h-[40px] px-3 py-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-xl transition-colors text-emerald-400 flex items-center gap-1.5 text-xs font-medium"
+            className="min-h-[34px] px-2.5 py-1.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors text-emerald-400 flex items-center gap-1.5 text-xs font-medium"
             title="Switch to User Portal"
           >
-            <UserIcon size={16} />
+            <UserIcon size={14} />
             <span className="hidden sm:inline">User View</span>
           </button>
           <button
             type="button"
             onClick={onLogout}
-            className="min-h-[40px] px-3 py-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-xl transition-colors text-zinc-300 hover:text-white flex items-center gap-1.5 text-xs font-medium"
+            className="min-h-[34px] px-2.5 py-1.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors text-zinc-300 hover:text-white flex items-center gap-1.5 text-xs font-medium"
             title="Sign Out"
           >
-            <LogOut size={16} />
+            <LogOut size={14} />
             <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </header>
 
-      {/* Navigation Tabs */}
-      <nav className="grid grid-cols-3 sm:grid-cols-6 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
-        {(
-          [
-            { id: 'seat_booking', label: 'Seat Book' },
-            { id: 'sure_shot', label: 'Sure Shot' },
-            { id: 'withdraw', label: 'Withdraw' },
-            { id: 'leads', label: 'Leads' },
-            { id: 'members', label: 'Members' },
-            { id: 'settings', label: 'Settings' },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`min-h-[40px] px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors truncate ${
-              activeTab === tab.id
-                ? 'bg-zinc-100 text-zinc-950'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Compact Slim Navigation Tabs */}
+      <nav
+        className="grid grid-cols-3 sm:grid-cols-7 bg-[#111216] p-1 rounded-xl border border-zinc-800/90 gap-1"
+        aria-label="Admin sections"
+      >
+        {navTabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          const isSettings = tab.id === 'settings';
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[34px] px-2 rounded-lg text-[11.5px] font-semibold transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                isSettings ? 'col-span-3 sm:col-span-1' : ''
+              } ${
+                isActive
+                  ? 'bg-zinc-100 text-zinc-950 shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              {typeof tab.badge === 'number' && tab.badge > 0 && (
+                <span
+                  className={`min-w-[16px] h-[16px] px-1 rounded-full text-[9.5px] font-bold font-mono tabular-nums inline-flex items-center justify-center ${
+                    isActive ? 'bg-zinc-950 text-white' : tab.badgeTone || 'bg-zinc-700 text-white'
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Active Workspace */}
@@ -252,14 +320,99 @@ export function AdminDashboard({
             }
           };
 
+          const handleClearMembers = async (role?: 'leader' | 'trainer') => {
+            if (clearingMembers) return;
+            setClearingMembers(true);
+            setMembersFeedback(null);
+            try {
+              const count = await clearTeamMembersByRole(role);
+              setShowClearMembersModal(false);
+              setMembersFeedback({
+                type: 'success',
+                text: role
+                  ? `Cleared ${count} ${role === 'leader' ? 'Team Leader' : 'Team Trainer'}${count === 1 ? '' : 's'}.`
+                  : `Cleared all ${count} team member${count === 1 ? '' : 's'}.`,
+              });
+            } catch (err) {
+              logFirestoreError(err, OperationType.DELETE, 'teamMembers');
+              setMembersFeedback({
+                type: 'error',
+                text: 'Failed to clear team members. Please try again.',
+              });
+            } finally {
+              setClearingMembers(false);
+            }
+          };
+
           return (
             <div className="space-y-4">
+              {/* Top Section Header with Clear All Data */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-zinc-800/80">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-white">Team Directory</h3>
+                  <p className="text-xs text-zinc-400 tabular-nums mt-0.5">
+                    {members.length} total · {members.filter((m) => m.role === 'leader').length} Leaders ·{' '}
+                    {members.filter((m) => m.role === 'trainer').length} Trainers
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={members.length === 0 || clearingMembers}
+                    onClick={() => {
+                      setMembersFeedback(null);
+                      setShowClearMembersModal(true);
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/25 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40"
+                  >
+                    <Trash2 size={14} />
+                    <span>Clear All Data</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddMember(true)}
+                    className="min-h-[40px] px-4 py-2 bg-zinc-100 hover:bg-white text-zinc-950 rounded-xl transition-colors flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    <Plus size={15} />
+                    <span>{TRANSLATIONS.ADD_MEMBER}</span>
+                  </button>
+                </div>
+              </div>
+
+              {membersFeedback && (
+                <div
+                  className={`text-xs font-medium px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                    membersFeedback.type === 'success'
+                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                      : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    {membersFeedback.type === 'success' ? (
+                      <CheckCircle2 size={15} className="shrink-0" />
+                    ) : (
+                      <AlertTriangle size={15} className="shrink-0" />
+                    )}
+                    <span>{membersFeedback.text}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMembersFeedback(null)}
+                    className="p-0.5 text-current opacity-80 hover:opacity-100"
+                    aria-label="Dismiss message"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
                 <div className="grid grid-cols-2 bg-[#111216] p-1 rounded-xl border border-zinc-800 sm:w-80 gap-1">
                   <button
                     type="button"
                     onClick={() => setMemberTab('leader')}
-                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
+                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       memberTab === 'leader'
                         ? 'bg-zinc-100 text-zinc-950'
                         : 'text-zinc-400 hover:text-zinc-200'
@@ -270,7 +423,7 @@ export function AdminDashboard({
                   <button
                     type="button"
                     onClick={() => setMemberTab('trainer')}
-                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
+                    className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       memberTab === 'trainer'
                         ? 'bg-zinc-100 text-zinc-950'
                         : 'text-zinc-400 hover:text-zinc-200'
@@ -279,16 +432,29 @@ export function AdminDashboard({
                     {TRANSLATIONS.TEAM_TRAINER}
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAddMember(true)}
-                  className="min-h-[44px] px-4 py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl transition-colors flex items-center justify-center gap-2 text-xs font-semibold"
-                >
-                  <Plus size={16} />
-                  <span>{TRANSLATIONS.ADD_MEMBER}</span>
-                </button>
               </div>
+
+              <ClearDataModal
+                isOpen={showClearMembersModal}
+                title="Clear Team Members"
+                description="Permanently delete team member profiles and clear any biometric credentials stored on this device. This cannot be undone."
+                loading={clearingMembers}
+                onClose={() => setShowClearMembersModal(false)}
+                secondaryAction={{
+                  id: 'clear-role',
+                  label: `Clear ${memberTab === 'leader' ? 'Team Leaders' : 'Team Trainers'} Only`,
+                  description: `Remove all ${memberTab} accounts while keeping other roles`,
+                  count: roleMembers.length,
+                  onConfirm: () => void handleClearMembers(memberTab),
+                }}
+                primaryAction={{
+                  id: 'clear-all-members',
+                  label: 'Clear All Team Members',
+                  description: 'Remove every leader and trainer profile from the directory',
+                  count: members.length,
+                  onConfirm: () => void handleClearMembers(undefined),
+                }}
+              />
 
               {/* Biometric Registry Audit Bar */}
               <div className="bg-[#111216] p-3.5 rounded-xl border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -355,6 +521,7 @@ export function AdminDashboard({
                           <MemberDesignBadge
                             name={member.name}
                             role={member.role}
+                            avatarUrl={member.avatar}
                             size="md"
                             colorIndex={idx}
                           />
@@ -428,9 +595,22 @@ export function AdminDashboard({
           );
         })()}
 
+        {activeTab === 'links' && (
+          <AdminServiceLinksView
+            paymentCheckerUrl={paymentCheckerUrl}
+            meetingTimeInvoiceUrl={meetingTimeInvoiceUrl}
+            premiumWorkUrl={premiumWorkUrl}
+            rulesUrl={rulesUrl}
+            logoMakerUrl={logoMakerUrl}
+            offerPortfolioUrl={offerPortfolioUrl}
+            subAdminApplyUrl={subAdminApplyUrl}
+            refundRequestUrl={refundRequestUrl}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <AdminSettingsView
-            requests={notifications}
+            requests={requests}
             initialLogoUrl={appLogoUrl}
             appDownloads={appDownloads}
             downloadRedDot={downloadRedDot}
@@ -445,12 +625,6 @@ export function AdminDashboard({
       )}
       {editingMember && (
         <EditMemberModal member={editingMember} onClose={() => setEditingMember(null)} />
-      )}
-      {showNotifications && (
-        <NotificationCenter
-          notifications={notifications}
-          onClose={() => setShowNotifications(false)}
-        />
       )}
       {memberToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -486,15 +660,15 @@ export function AdminDashboard({
                 onClick={async () => {
                   setDeletingMember(true);
                   try {
+                    removeLocalBiometricCredential('member', memberToDelete.id);
                     await deleteDoc(doc(db, 'teamMembers', memberToDelete.id));
                     setMemberToDelete(null);
                   } catch (err) {
-                    console.error('Delete member error:', err);
-                    handleFirestoreError(
-                      err,
-                      OperationType.DELETE,
-                      `teamMembers/${memberToDelete.id}`
-                    );
+                    logFirestoreError(err, OperationType.DELETE, `teamMembers/${memberToDelete.id}`);
+                    setMembersFeedback({
+                      type: 'error',
+                      text: 'Failed to delete team member. Please try again.',
+                    });
                   } finally {
                     setDeletingMember(false);
                   }
@@ -642,126 +816,209 @@ function AdminImageViewerModal({
 function AdminSureShotView() {
   const [requests, setRequests] = useState<RequestData[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'pending' | 'confirmed' | 'rejected'>('pending');
   const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [clearingData, setClearingData] = useState(false);
   const [viewingImagesData, setViewingImagesData] = useState<{
     req: RequestData;
     images: string[];
   } | null>(null);
+  const purgingRef = useRef(false);
 
   useEffect(() => {
-    const q = query(collection(db, 'requests'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'requests'), orderBy('createdAt', 'desc'), limit(250));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
         const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as RequestData));
         setRequests(all.filter((r) => r.type === 'sure_shot'));
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'requests')
+      (error) => logFirestoreError(error, OperationType.LIST, 'requests')
     );
     return () => unsubscribe();
   }, []);
 
   useEffect(() => {
     const autoPurge = async () => {
-      const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-      const now = Date.now();
-      for (const req of requests) {
-        const createdMs = getTimestampMs(req.createdAt);
-        if (now - createdMs >= SIX_HOURS_MS) {
-          try {
-            await deleteDoc(doc(db, 'requests', req.id));
-          } catch (e) {
-            console.error('Failed to purge expired sure shot:', e);
+      if (purgingRef.current) return;
+      purgingRef.current = true;
+      try {
+        const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+        const now = Date.now();
+        for (const req of requests) {
+          if (!req.createdAt) continue;
+          const createdMs = getTimestampMs(req.createdAt);
+          if (now - createdMs >= SIX_HOURS_MS) {
+            try {
+              await deleteDoc(doc(db, 'requests', req.id));
+            } catch (e) {
+              console.error('Failed to purge expired sure shot:', e);
+            }
           }
         }
+      } finally {
+        purgingRef.current = false;
       }
     };
-    autoPurge();
-    const interval = setInterval(autoPurge, 15000);
+    void autoPurge();
+    const interval = setInterval(() => void autoPurge(), 20000);
     return () => clearInterval(interval);
   }, [requests]);
 
   const handleUpdateStatus = async (id: string, newStatus: 'confirmed' | 'rejected') => {
     if (loadingId) return;
     setLoadingId(id);
-    setActionError(null);
-    const targetReq = requests.find((r) => r.id === id);
+    setActionFeedback(null);
     try {
       await updateDoc(doc(db, 'requests', id), {
         status: newStatus,
         updatedAt: serverTimestamp(),
       });
-      if (targetReq?.submittedByUid) {
-        const statusWord = newStatus === 'confirmed' ? 'Confirmed' : 'Rejected';
-        const candidate = targetReq.senderName || targetReq.recipientName || 'Applicant';
-        void sendPushToMember({
-          memberId: targetReq.submittedByUid,
-          title: `Sure Shot ${statusWord}`,
-          body: `Your Sure Shot for ${candidate} was ${statusWord.toLowerCase()} by Admin.`,
-          tag: `member-req-${id}-${newStatus}`,
-          url: '/',
-        });
-      }
     } catch (err: any) {
-      console.error(err);
-      setActionError(err?.message || 'Failed to update status.');
+      logFirestoreError(err, OperationType.UPDATE, `requests/${id}`);
+      setActionFeedback({
+        type: 'error',
+        text: err?.message || 'Failed to update status.',
+      });
     } finally {
       setLoadingId(null);
     }
   };
 
   const handleDeleteRequest = async (id: string) => {
-    setActionError(null);
+    setActionFeedback(null);
     try {
       await deleteDoc(doc(db, 'requests', id));
     } catch (err: any) {
-      console.error(err);
-      setActionError(err?.message || 'Failed to delete request.');
+      logFirestoreError(err, OperationType.DELETE, `requests/${id}`);
+      setActionFeedback({
+        type: 'error',
+        text: err?.message || 'Failed to delete request.',
+      });
+    }
+  };
+
+  const handleClearSureShot = async (status?: string) => {
+    if (clearingData) return;
+    setClearingData(true);
+    setActionFeedback(null);
+    try {
+      const deletedCount = await clearRequestsByScope({
+        type: 'sure_shot',
+        status,
+      });
+      setShowClearModal(false);
+      setActionFeedback({
+        type: 'success',
+        text: status
+          ? `Cleared ${deletedCount} ${status} Sure Shot pre-booking${deletedCount === 1 ? '' : 's'}.`
+          : `Cleared all ${deletedCount} Sure Shot pre-booking${deletedCount === 1 ? '' : 's'}.`,
+      });
+    } catch (err: any) {
+      logFirestoreError(err, OperationType.DELETE, 'requests');
+      setActionFeedback({
+        type: 'error',
+        text: 'Failed to clear Sure Shot pre-bookings. Please try again.',
+      });
+    } finally {
+      setClearingData(false);
     }
   };
 
   const dateFiltered = selectedDate
     ? requests.filter((req) => {
         if (!req.createdAt?.toDate) return false;
-        const reqDate = req.createdAt.toDate().toISOString().split('T')[0];
-        return reqDate === selectedDate;
+        return getLocalDateKey(req.createdAt.toDate()) === selectedDate;
       })
     : requests;
 
-  const finalFiltered = dateFiltered.filter((r) => r.status === statusFilter);
+  const qLower = searchQuery.trim().toLowerCase();
+  const statusFiltered = dateFiltered.filter((r) => r.status === statusFilter);
+  const finalFiltered = qLower
+    ? statusFiltered.filter((r) =>
+        [r.senderName, r.recipientName, r.refId, r.whatsappNumber, r.senderNumber, r.studentId]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(qLower))
+      )
+    : statusFiltered;
+
+  const totalCurrentStatusCount = requests.filter((r) => r.status === statusFilter).length;
 
   return (
     <div className="space-y-4">
+      {/* Top Section Header with Clear All Data */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-zinc-800/80">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-white">Sure Shot Pre-Bookings</h3>
+          <p className="text-xs text-zinc-400 tabular-nums mt-0.5">
+            {requests.filter((r) => r.status === 'pending').length} pending ·{' '}
+            {requests.filter((r) => r.status === 'confirmed').length} confirmed ·{' '}
+            {requests.filter((r) => r.status === 'rejected').length} rejected
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={clearingData || requests.length === 0}
+          onClick={() => {
+            setActionFeedback(null);
+            setShowClearModal(true);
+          }}
+          className="min-h-[40px] px-3.5 py-2 bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/25 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40"
+        >
+          <Trash2 size={14} />
+          <span>Clear All Data</span>
+        </button>
+      </div>
+
       {/* Filter Controls */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="bg-[#111216] p-3 rounded-xl border border-zinc-800 flex items-center gap-3">
-          <Calendar size={16} className="text-zinc-400 shrink-0" />
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div className="relative md:col-span-5">
+          <Search
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"
+            size={15}
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search name, phone, or booking ID..."
+            className="w-full min-h-[42px] bg-[#111216] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2 pl-9 pr-3.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
+          />
+        </div>
+
+        <div className="md:col-span-3 bg-[#111216] px-3 py-1.5 rounded-xl border border-zinc-800 flex items-center gap-2 min-h-[42px]">
+          <Calendar size={15} className="text-zinc-400 shrink-0" />
           <input
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="flex-1 bg-[#09090b] border border-zinc-800 rounded-lg py-1.5 px-3 text-xs text-white focus:outline-none focus:border-indigo-500"
+            className="flex-1 min-w-0 bg-[#09090b] border border-zinc-800 rounded-lg py-1 px-2 text-xs text-white focus:outline-none focus:border-indigo-500"
           />
           {selectedDate && (
             <button
               type="button"
               onClick={() => setSelectedDate('')}
-              className="text-xs text-zinc-400 hover:text-white underline shrink-0"
+              className="text-xs text-zinc-400 hover:text-white whitespace-nowrap shrink-0"
             >
-              Clear
+              Reset
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-3 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
+        <div className="md:col-span-4 grid grid-cols-3 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
           {(['pending', 'confirmed', 'rejected'] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`min-h-[38px] rounded-lg capitalize text-xs font-semibold transition-colors ${
+              className={`min-h-[34px] px-1 rounded-lg capitalize text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
                 statusFilter === st
                   ? 'bg-zinc-100 text-zinc-950'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -773,17 +1030,54 @@ function AdminSureShotView() {
         </div>
       </div>
 
-      {actionError && (
-        <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium py-2.5 px-3.5 rounded-xl flex items-center justify-between gap-2">
+      {actionFeedback && (
+        <div
+          className={`text-xs font-medium py-2.5 px-3.5 rounded-xl border flex items-center justify-between gap-2 ${
+            actionFeedback.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+          }`}
+        >
           <span className="flex items-center gap-2">
-            <AlertTriangle size={14} />
-            {actionError}
+            {actionFeedback.type === 'success' ? (
+              <CheckCircle2 size={14} className="shrink-0" />
+            ) : (
+              <AlertTriangle size={14} className="shrink-0" />
+            )}
+            <span>{actionFeedback.text}</span>
           </span>
-          <button type="button" onClick={() => setActionError(null)} className="text-rose-200">
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            className="p-0.5 text-current opacity-80 hover:opacity-100"
+            aria-label="Dismiss message"
+          >
             <X size={14} />
           </button>
         </div>
       )}
+
+      <ClearDataModal
+        isOpen={showClearModal}
+        title="Clear Sure Shot Pre-Bookings"
+        description="Choose whether to clear only the currently selected status tab or permanently delete all Sure Shot pre-booking records across every date."
+        loading={clearingData}
+        onClose={() => setShowClearModal(false)}
+        secondaryAction={{
+          id: 'clear-sureshot-status',
+          label: `Clear ${statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)} Only`,
+          description: `Delete all Sure Shot records marked as ${statusFilter}`,
+          count: totalCurrentStatusCount,
+          onConfirm: () => void handleClearSureShot(statusFilter),
+        }}
+        primaryAction={{
+          id: 'clear-sureshot-all',
+          label: 'Clear All Sure Shot Data',
+          description: 'Delete pending, confirmed, and rejected Sure Shot records',
+          count: requests.length,
+          onConfirm: () => void handleClearSureShot(undefined),
+        }}
+      />
 
       {/* List */}
       {finalFiltered.length > 0 ? (
@@ -955,25 +1249,39 @@ function AdminSureShotView() {
 function AdminRequestsView({ requestType }: { requestType: 'seat_booking' | 'withdraw' }) {
   const [requests, setRequests] = useState<RequestData[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<
     'pending' | 'accepted' | 'confirmed' | 'rejected'
   >('pending');
   const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [clearingData, setClearingData] = useState(false);
   const [viewingImagesData, setViewingImagesData] = useState<{
     req: RequestData;
     images: string[];
   } | null>(null);
 
+  const sectionLabel = requestType === 'seat_booking' ? 'Seat Booking' : 'Withdrawal';
+
   useEffect(() => {
-    const q = query(collection(db, 'requests'), orderBy('createdAt', 'desc'));
+    setSearchQuery('');
+    setSelectedDate('');
+    setActionFeedback(null);
+  }, [requestType]);
+
+  useEffect(() => {
+    const q = query(collection(db, 'requests'), orderBy('createdAt', 'desc'), limit(250));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
         const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as RequestData));
         setRequests(all.filter((r) => (r.type || 'withdraw') === requestType));
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'requests')
+      (error) => logFirestoreError(error, OperationType.LIST, 'requests')
     );
     return () => unsubscribe();
   }, [requestType]);
@@ -984,87 +1292,151 @@ function AdminRequestsView({ requestType }: { requestType: 'seat_booking' | 'wit
   ) => {
     if (loadingId) return;
     setLoadingId(id);
-    setActionError(null);
-    const targetReq = requests.find((r) => r.id === id);
+    setActionFeedback(null);
     try {
       await updateDoc(doc(db, 'requests', id), {
         status: newStatus,
         updatedAt: serverTimestamp(),
       });
-      if (targetReq?.submittedByUid) {
-        const typeLabel =
-          (targetReq.type || requestType) === 'seat_booking'
-            ? 'Seat Booking'
-            : 'Withdrawal Request';
-        const statusWord =
-          newStatus === 'confirmed' ? 'Confirmed' : newStatus === 'accepted' ? 'Accepted' : 'Rejected';
-        const candidate = targetReq.senderName || targetReq.recipientName || 'Applicant';
-        const amountPart = targetReq.amount ? ` (${formatBDT(targetReq.amount)})` : '';
-        void sendPushToMember({
-          memberId: targetReq.submittedByUid,
-          title: `${typeLabel} ${statusWord}`,
-          body: `Your ${typeLabel} for ${candidate}${amountPart} was ${statusWord.toLowerCase()} by Admin.`,
-          tag: `member-req-${id}-${newStatus}`,
-          url: '/',
-        });
-      }
     } catch (err: any) {
-      console.error(err);
-      setActionError(err?.message || 'Failed to update request status.');
+      logFirestoreError(err, OperationType.UPDATE, `requests/${id}`);
+      setActionFeedback({
+        type: 'error',
+        text: err?.message || 'Failed to update request status.',
+      });
     } finally {
       setLoadingId(null);
     }
   };
 
   const handleDeleteRequest = async (id: string) => {
-    setActionError(null);
+    setActionFeedback(null);
     try {
       await deleteDoc(doc(db, 'requests', id));
     } catch (err: any) {
-      console.error(err);
-      setActionError(err?.message || 'Failed to delete request.');
+      logFirestoreError(err, OperationType.DELETE, `requests/${id}`);
+      setActionFeedback({
+        type: 'error',
+        text: err?.message || 'Failed to delete request.',
+      });
+    }
+  };
+
+  const handleClearSectionData = async (status?: string) => {
+    if (clearingData) return;
+    setClearingData(true);
+    setActionFeedback(null);
+    try {
+      const deletedCount = await clearRequestsByScope({
+        type: requestType,
+        status,
+      });
+      setShowClearModal(false);
+      setActionFeedback({
+        type: 'success',
+        text: status
+          ? `Cleared ${deletedCount} ${status} ${sectionLabel.toLowerCase()} record${deletedCount === 1 ? '' : 's'}.`
+          : `Cleared all ${deletedCount} ${sectionLabel.toLowerCase()} record${deletedCount === 1 ? '' : 's'}.`,
+      });
+    } catch (err: any) {
+      logFirestoreError(err, OperationType.DELETE, 'requests');
+      setActionFeedback({
+        type: 'error',
+        text: `Failed to clear ${sectionLabel.toLowerCase()} records. Please try again.`,
+      });
+    } finally {
+      setClearingData(false);
     }
   };
 
   const dateFiltered = selectedDate
     ? requests.filter((req) => {
         if (!req.createdAt?.toDate) return false;
-        const reqDate = req.createdAt.toDate().toISOString().split('T')[0];
-        return reqDate === selectedDate;
+        return getLocalDateKey(req.createdAt.toDate()) === selectedDate;
       })
     : requests;
 
-  const finalFiltered = dateFiltered.filter((r) => r.status === statusFilter);
+  const qLower = searchQuery.trim().toLowerCase();
+  const statusFiltered = dateFiltered.filter((r) => r.status === statusFilter);
+  const finalFiltered = qLower
+    ? statusFiltered.filter((r) =>
+        [r.senderName, r.recipientName, r.refId, r.senderNumber, r.whatsappNumber, r.trxDigit]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(qLower))
+      )
+    : statusFiltered;
+
+  const totalCurrentStatusCount = requests.filter((r) => r.status === statusFilter).length;
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="bg-[#111216] p-3 rounded-xl border border-zinc-800 flex items-center gap-3">
-          <Calendar size={16} className="text-zinc-400 shrink-0" />
+      {/* Top Section Header with Clear All Data */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-zinc-800/80">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-white">{sectionLabel} Requests</h3>
+          <p className="text-xs text-zinc-400 tabular-nums mt-0.5">
+            {requests.filter((r) => r.status === 'pending').length} pending ·{' '}
+            {requests.filter((r) => r.status === 'accepted').length} accepted ·{' '}
+            {requests.filter((r) => r.status === 'confirmed').length} confirmed ·{' '}
+            {requests.filter((r) => r.status === 'rejected').length} rejected
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={clearingData || requests.length === 0}
+          onClick={() => {
+            setActionFeedback(null);
+            setShowClearModal(true);
+          }}
+          className="min-h-[40px] px-3.5 py-2 bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/25 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40"
+        >
+          <Trash2 size={14} />
+          <span>Clear All Data</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div className="relative md:col-span-5">
+          <Search
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"
+            size={15}
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search name, phone, ref ID, or Trx ID..."
+            className="w-full min-h-[42px] bg-[#111216] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2 pl-9 pr-3.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none transition-colors"
+          />
+        </div>
+
+        <div className="md:col-span-3 bg-[#111216] px-3 py-1.5 rounded-xl border border-zinc-800 flex items-center gap-2 min-h-[42px]">
+          <Calendar size={15} className="text-zinc-400 shrink-0" />
           <input
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="flex-1 bg-[#09090b] border border-zinc-800 rounded-lg py-1.5 px-3 text-xs text-white focus:outline-none focus:border-indigo-500"
+            className="flex-1 min-w-0 bg-[#09090b] border border-zinc-800 rounded-lg py-1 px-2 text-xs text-white focus:outline-none focus:border-indigo-500"
           />
           {selectedDate && (
             <button
               type="button"
               onClick={() => setSelectedDate('')}
-              className="text-xs text-zinc-400 hover:text-white underline shrink-0"
+              className="text-xs text-zinc-400 hover:text-white whitespace-nowrap shrink-0"
             >
-              Clear
+              Reset
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-4 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
+        <div className="md:col-span-4 grid grid-cols-4 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1">
           {(['pending', 'accepted', 'confirmed', 'rejected'] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`min-h-[38px] px-1 rounded-lg capitalize text-[11px] sm:text-xs font-semibold transition-colors truncate ${
+              className={`min-h-[34px] px-1 rounded-lg capitalize text-[11px] font-semibold transition-colors whitespace-nowrap truncate tabular-nums ${
                 statusFilter === st
                   ? 'bg-zinc-100 text-zinc-950'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -1076,17 +1448,54 @@ function AdminRequestsView({ requestType }: { requestType: 'seat_booking' | 'wit
         </div>
       </div>
 
-      {actionError && (
-        <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium py-2.5 px-3.5 rounded-xl flex items-center justify-between gap-2">
+      {actionFeedback && (
+        <div
+          className={`text-xs font-medium py-2.5 px-3.5 rounded-xl border flex items-center justify-between gap-2 ${
+            actionFeedback.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+          }`}
+        >
           <span className="flex items-center gap-2">
-            <AlertTriangle size={14} />
-            {actionError}
+            {actionFeedback.type === 'success' ? (
+              <CheckCircle2 size={14} className="shrink-0" />
+            ) : (
+              <AlertTriangle size={14} className="shrink-0" />
+            )}
+            <span>{actionFeedback.text}</span>
           </span>
-          <button type="button" onClick={() => setActionError(null)} className="text-rose-200">
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            className="p-0.5 text-current opacity-80 hover:opacity-100"
+            aria-label="Dismiss message"
+          >
             <X size={14} />
           </button>
         </div>
       )}
+
+      <ClearDataModal
+        isOpen={showClearModal}
+        title={`Clear ${sectionLabel} Data`}
+        description={`Choose whether to delete only ${statusFilter} ${sectionLabel.toLowerCase()} records or permanently clear every ${sectionLabel.toLowerCase()} entry.`}
+        loading={clearingData}
+        onClose={() => setShowClearModal(false)}
+        secondaryAction={{
+          id: 'clear-status',
+          label: `Clear ${statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)} Only`,
+          description: `Delete all ${sectionLabel.toLowerCase()} requests marked as ${statusFilter}`,
+          count: totalCurrentStatusCount,
+          onConfirm: () => void handleClearSectionData(statusFilter),
+        }}
+        primaryAction={{
+          id: 'clear-all-section',
+          label: `Clear All ${sectionLabel} Data`,
+          description: `Delete pending, accepted, confirmed, and rejected ${sectionLabel.toLowerCase()} records`,
+          count: requests.length,
+          onConfirm: () => void handleClearSectionData(undefined),
+        }}
+      />
 
       {finalFiltered.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1286,6 +1695,11 @@ function AdminSettingsView({
 
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [showGlobalClearModal, setShowGlobalClearModal] = useState(false);
+  const [clearHistoryStatus, setClearHistoryStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [clearingLeads, setClearingLeads] = useState(false);
   const [confirmClearLeads, setConfirmClearLeads] = useState(false);
   const [clearLeadsStatus, setClearLeadsStatus] = useState<{
@@ -1310,7 +1724,29 @@ function AdminSettingsView({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [settingsGroup, setSettingsGroup] = useState<'all' | 'security' | 'portal' | 'cleanup'>(
+    'all'
+  );
+  const [adminSecretStatus, setAdminSecretStatus] = useState<'loading' | 'env' | 'unconfigured'>(
+    'loading'
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/admin-status', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data: { configured?: boolean; source?: string }) => {
+        if (!active) return;
+        setAdminSecretStatus(data.configured && data.source === 'env' ? 'env' : 'unconfigured');
+      })
+      .catch(() => {
+        if (active) setAdminSecretStatus('unconfigured');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const fetchConfig = async () => {
@@ -1486,15 +1922,21 @@ function AdminSettingsView({
 
   const handleClearAllHistory = async () => {
     setClearing(true);
+    setClearHistoryStatus(null);
     try {
-      if (requests && requests.length > 0) {
-        for (const req of requests) {
-          await deleteDoc(doc(db, 'requests', req.id));
-        }
-      }
+      const deletedCount = await clearRequestsByScope({});
       setConfirmClear(false);
+      setShowGlobalClearModal(false);
+      setClearHistoryStatus({
+        type: 'success',
+        text: `Cleared all ${deletedCount} request record${deletedCount === 1 ? '' : 's'} across every category.`,
+      });
     } catch (err) {
-      console.error(err);
+      logFirestoreError(err, OperationType.DELETE, 'requests');
+      setClearHistoryStatus({
+        type: 'error',
+        text: 'Failed to clear request history. Please try again.',
+      });
     } finally {
       setClearing(false);
     }
@@ -1549,218 +1991,385 @@ function AdminSettingsView({
     }
   };
 
+  const showSecurity = settingsGroup === 'all' || settingsGroup === 'security';
+  const showPortal = settingsGroup === 'all' || settingsGroup === 'portal';
+  const showCleanup = settingsGroup === 'all' || settingsGroup === 'cleanup';
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* Lead Name Submission ON / OFF */}
-      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-3 lg:col-span-2">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Top Section Header with Sub-Category Filter & Clear All Data */}
+      <div className="lg:col-span-2 flex flex-col gap-3 pb-3 border-b border-zinc-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
-            <h3 className="font-bold text-base text-white">
-              Lead Name Option: {leadSubmissionEnabled ? 'ON' : 'OFF'}
-            </h3>
-            <p className="text-xs text-zinc-400 mt-1">
-              Turn off to lock the Lead Name option for all Team Leaders and Trainers. When disabled, clicking it displays &ldquo;Currently this option is disabled&rdquo;.
+            <h3 className="text-sm font-semibold text-white">Portal Settings &amp; Controls</h3>
+            <p className="text-xs text-zinc-400 mt-0.5 tabular-nums">
+              Manage access PINs, branding, downloads, and bulk record cleanup
             </p>
           </div>
           <button
             type="button"
-            disabled={togglingLeadOption}
-            onClick={handleToggleLeadOptionSettings}
-            className={`min-h-[44px] px-5 py-2.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 disabled:opacity-50 ${
-              leadSubmissionEnabled
-                ? 'bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/30'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500/40'
-            }`}
+            onClick={() => {
+              setClearHistoryStatus(null);
+              setClearLeadsStatus(null);
+              setShowGlobalClearModal(true);
+            }}
+            disabled={clearing || clearingLeads}
+            className="min-h-[40px] px-3.5 py-2 bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/25 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40"
           >
-            {togglingLeadOption
-              ? 'Updating...'
-              : leadSubmissionEnabled
-              ? 'Turn OFF Lead Name'
-              : 'Turn ON Lead Name'}
+            <Trash2 size={14} />
+            <span>Clear All Data</span>
           </button>
         </div>
 
-        {leadOptionStatus && (
-          <div
-            className={`text-xs font-medium p-2.5 rounded-lg border flex items-center gap-2 ${
-              leadOptionStatus.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-            }`}
-          >
-            {leadOptionStatus.type === 'success' ? (
-              <CheckCircle2 size={15} />
-            ) : (
-              <AlertTriangle size={15} />
-            )}
-            <span>{leadOptionStatus.text}</span>
-          </div>
-        )}
+        {/* Category Filter Tabs */}
+        <div
+          className="grid grid-cols-2 sm:grid-cols-4 bg-[#111216] p-1 rounded-xl border border-zinc-800 gap-1"
+          role="tablist"
+          aria-label="Settings categories"
+        >
+          {(
+            [
+              { id: 'all', label: 'All Settings' },
+              { id: 'security', label: 'Security & PINs' },
+              { id: 'portal', label: 'Portal & App' },
+              { id: 'cleanup', label: 'Data Cleanup' },
+            ] as const
+          ).map((grp) => (
+            <button
+              key={grp.id}
+              type="button"
+              role="tab"
+              aria-selected={settingsGroup === grp.id}
+              onClick={() => setSettingsGroup(grp.id)}
+              className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                settingsGroup === grp.id
+                  ? 'bg-zinc-100 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {grp.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* App Downloads & Red Dot Notification */}
-      <AdminDownloadsCard items={appDownloads} redDotEnabled={downloadRedDot} />
+      <ClearDataModal
+        isOpen={showGlobalClearModal}
+        title="Clear Portal Data"
+        description="Choose which operational dataset you want to permanently clear from Firestore. Settings, PINs, and brand logo remain intact."
+        loading={clearing || clearingLeads}
+        onClose={() => setShowGlobalClearModal(false)}
+        secondaryAction={{
+          id: 'clear-all-leads-top',
+          label: 'Clear All Lead Names',
+          description: 'Remove submitted lead names across every date',
+          onConfirm: async () => {
+            await handleClearAllLeadsSettings();
+            setShowGlobalClearModal(false);
+          },
+        }}
+        primaryAction={{
+          id: 'clear-all-requests-top',
+          label: 'Clear All Request History',
+          description: 'Delete all seat booking, sure shot, and withdrawal records',
+          onConfirm: () => void handleClearAllHistory(),
+        }}
+      />
 
-      {/* App Logo Customization */}
-      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4">
-        <div>
-          <h3 className="font-bold text-base text-white">Portal Brand Logo</h3>
-          <p className="text-xs text-zinc-400 mt-1">
-            Upload a circular logo displayed at the top of the login portal and dashboards.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-4 bg-[#09090b] p-4 rounded-xl border border-zinc-800">
-          <div className="w-16 h-16 rounded-full bg-[#111216] border border-zinc-800 flex items-center justify-center shrink-0 overflow-hidden p-0.5">
-            {currentLogoUrl ? (
-              <img src={currentLogoUrl} alt="App Logo" className="w-full h-full object-cover rounded-full" />
+      {clearHistoryStatus && (
+        <div
+          className={`lg:col-span-2 text-xs font-medium px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+            clearHistoryStatus.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {clearHistoryStatus.type === 'success' ? (
+              <CheckCircle2 size={15} className="shrink-0" />
             ) : (
-              <TrendingUp size={28} className="text-zinc-300" />
+              <AlertTriangle size={15} className="shrink-0" />
             )}
+            <span>{clearHistoryStatus.text}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setClearHistoryStatus(null)}
+            className="p-0.5 text-current opacity-80 hover:opacity-100"
+            aria-label="Dismiss message"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* === GROUP: Portal & App === */}
+      {showPortal && (
+        <>
+          <div className="lg:col-span-2 flex items-center gap-2 pt-1">
+            <span className="w-1.5 h-4 rounded-full bg-indigo-500" aria-hidden="true" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+              Portal Controls &amp; Branding
+            </h4>
           </div>
 
-          <div className="flex-1 space-y-2.5 min-w-0">
-            <p className="text-xs font-semibold text-white">
-              {currentLogoUrl ? 'Custom Logo Active' : 'Default Icon Active'}
-            </p>
-
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleLogoUpload}
-              accept="image/*"
-              className="hidden"
-            />
-
-            <div className="flex flex-wrap gap-2">
+          {/* Lead Name Submission ON / OFF */}
+          <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-3 lg:col-span-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-base text-white">
+                  Lead Name Option: {leadSubmissionEnabled ? 'ON' : 'OFF'}
+                </h3>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Turn off to lock the Lead Name option for all Team Leaders and Trainers. When disabled, clicking it displays &ldquo;Currently this option is disabled&rdquo;.
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingLogo}
-                className="min-h-[38px] px-3.5 py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                disabled={togglingLeadOption}
+                onClick={handleToggleLeadOptionSettings}
+                className={`min-h-[44px] px-5 py-2.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 disabled:opacity-50 ${
+                  leadSubmissionEnabled
+                    ? 'bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/30'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500/40'
+                }`}
               >
-                {uploadingLogo ? (
-                  <span className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <Upload size={14} />
-                )}
-                <span>Upload Image</span>
+                {togglingLeadOption
+                  ? 'Updating...'
+                  : leadSubmissionEnabled
+                  ? 'Turn OFF Lead Name'
+                  : 'Turn ON Lead Name'}
               </button>
-
-              {currentLogoUrl && (
-                <button
-                  type="button"
-                  onClick={handleRemoveLogo}
-                  disabled={uploadingLogo}
-                  className="min-h-[38px] px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5"
-                >
-                  <RotateCcw size={13} />
-                  <span>Reset</span>
-                </button>
-              )}
             </div>
+
+            {leadOptionStatus && (
+              <div
+                className={`text-xs font-medium p-2.5 rounded-lg border flex items-center gap-2 ${
+                  leadOptionStatus.type === 'success'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                }`}
+              >
+                {leadOptionStatus.type === 'success' ? (
+                  <CheckCircle2 size={15} />
+                ) : (
+                  <AlertTriangle size={15} />
+                )}
+                <span>{leadOptionStatus.text}</span>
+              </div>
+            )}
           </div>
-        </div>
 
-        {logoStatus && (
-          <div
-            className={`text-xs font-medium p-2.5 rounded-lg border flex items-center gap-2 ${
-              logoStatus.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-            }`}
-          >
-            {logoStatus.type === 'success' ? (
-              <CheckCircle2 size={15} />
-            ) : (
-              <AlertTriangle size={15} />
+          {/* App Downloads & Red Dot Notification */}
+          <AdminDownloadsCard items={appDownloads} redDotEnabled={downloadRedDot} />
+
+          {/* App Logo Customization */}
+          <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4">
+            <div>
+              <h3 className="font-bold text-base text-white">Portal Brand Logo</h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                Upload a circular logo displayed inside Admin Console and install prompts.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-4 bg-[#09090b] p-4 rounded-xl border border-zinc-800">
+              <div className="w-16 h-16 rounded-full bg-[#111216] border border-zinc-800 flex items-center justify-center shrink-0 overflow-hidden p-0.5">
+                {currentLogoUrl ? (
+                  <img src={currentLogoUrl} alt="App Logo" className="w-full h-full object-cover rounded-full" />
+                ) : (
+                  <TrendingUp size={28} className="text-zinc-300" />
+                )}
+              </div>
+
+              <div className="flex-1 space-y-2.5 min-w-0">
+                <p className="text-xs font-semibold text-white">
+                  {currentLogoUrl ? 'Custom Logo Active' : 'Default Icon Active'}
+                </p>
+
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleLogoUpload}
+                  accept="image/*"
+                  className="hidden"
+                />
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadingLogo}
+                    className="min-h-[38px] px-3.5 py-2 bg-white hover:bg-zinc-200 text-zinc-950 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    {uploadingLogo ? (
+                      <span className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <Upload size={14} />
+                    )}
+                    <span>Upload Image</span>
+                  </button>
+
+                  {currentLogoUrl && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveLogo}
+                      disabled={uploadingLogo}
+                      className="min-h-[38px] px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5"
+                    >
+                      <RotateCcw size={13} />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {logoStatus && (
+              <div
+                className={`text-xs font-medium p-2.5 rounded-lg border flex items-center gap-2 ${
+                  logoStatus.type === 'success'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                }`}
+              >
+                {logoStatus.type === 'success' ? (
+                  <CheckCircle2 size={15} />
+                ) : (
+                  <AlertTriangle size={15} />
+                )}
+                <span>{logoStatus.text}</span>
+              </div>
             )}
-            <span>{logoStatus.text}</span>
           </div>
-        )}
-      </div>
+        </>
+      )}
 
-      {/* Global User Login PIN */}
-      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4">
-        <div>
-          <h3 className="font-bold text-base text-white">Global User Access PIN</h3>
-          <p className="text-xs text-zinc-400 mt-1">
-            Set the passcode required to access the User Portal on the login screen.
-          </p>
-        </div>
-        <form onSubmit={handleSave} className="space-y-3.5">
-          <input
-            type="text"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder="e.g. 1234"
-            className="w-full min-h-[48px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-3 px-4 text-lg tracking-widest font-mono tabular-nums text-white focus:outline-none transition-colors"
-          />
-          {pinError && (
-            <p className="text-xs text-rose-400">{pinError}</p>
-          )}
-          <button
-            type="submit"
-            disabled={loading || !pin.trim()}
-            className="w-full min-h-[44px] py-2.5 bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-50 transition-colors rounded-xl font-semibold flex items-center justify-center gap-2 text-xs uppercase tracking-wider"
-          >
-            {loading ? (
-              'Saving...'
-            ) : pinSuccess ? (
-              <>
-                <CheckCircle2 size={16} />
-                <span>Saved</span>
-              </>
-            ) : (
-              'Save Access PIN'
-            )}
-          </button>
-        </form>
-      </div>
+      {/* === GROUP: Security & PINs === */}
+      {showSecurity && (
+        <>
+          <div className="lg:col-span-2 flex items-center gap-2 pt-1">
+            <span className="w-1.5 h-4 rounded-full bg-sky-500" aria-hidden="true" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+              Access Passcodes &amp; Security
+            </h4>
+          </div>
 
-      {/* STL Access PIN (4-Digit) */}
-      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4 lg:col-span-2">
-        <div>
-          <h3 className="font-bold text-base text-white">STL Portal Access PIN (4-Digit)</h3>
-          <p className="text-xs text-zinc-400 mt-1">
-            Set the 4-digit passcode used in the middle STL tab on the login screen. STL users can search and view daily lead names without seeing who submitted them.
-          </p>
-        </div>
-        <form onSubmit={handleSaveStlPin} className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={4}
-            value={stlPin}
-            onChange={(e) => {
-              setStlError('');
-              setStlPin(e.target.value.replace(/\D/g, '').slice(0, 4));
-            }}
-            placeholder="e.g. 5678"
-            className="flex-1 min-h-[48px] bg-[#09090b] border border-zinc-800 focus:border-emerald-500 rounded-xl py-3 px-4 text-lg tracking-widest font-mono tabular-nums text-white focus:outline-none transition-colors"
-          />
-          <button
-            type="submit"
-            disabled={stlLoading || stlPin.length !== 4}
-            className="sm:w-52 min-h-[48px] py-2.5 px-5 bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors rounded-xl font-semibold flex items-center justify-center gap-2 text-xs uppercase tracking-wider shrink-0"
-          >
-            {stlLoading ? (
-              'Saving...'
-            ) : stlSuccess ? (
-              <>
-                <CheckCircle2 size={16} />
-                <span>Saved</span>
-              </>
-            ) : (
-              'Save STL PIN'
-            )}
-          </button>
-        </form>
-        {stlError && <p className="text-xs text-rose-400">{stlError}</p>}
-      </div>
+          {/* Permanent Admin Passcode Status Card */}
+          <div className="bg-[#111216] p-5 rounded-2xl border border-zinc-800 lg:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                  adminSecretStatus === 'env'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                }`}
+              >
+                <KeyRound size={18} />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-white">Permanent Admin PIN Protection</h3>
+                <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                  Admin login cannot be changed from inside the app or by visitors. It is controlled exclusively by the server secret{' '}
+                  <span className="font-mono text-zinc-200">ADMIN_PASSCODE</span> in Settings → Secrets.
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg border shrink-0 self-start sm:self-center whitespace-nowrap ${
+                adminSecretStatus === 'env'
+                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                  : adminSecretStatus === 'loading'
+                  ? 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                  : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
+              }`}
+            >
+              {adminSecretStatus === 'env'
+                ? 'Locked & Active'
+                : adminSecretStatus === 'loading'
+                ? 'Checking...'
+                : 'Set in Secrets'}
+            </span>
+          </div>
 
-      {/* Admin Fingerprint Lock */}
-      <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4 lg:col-span-2">
+          {/* Global User Login PIN */}
+          <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4">
+            <div>
+              <h3 className="font-bold text-base text-white">Global User Access PIN</h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                Set the passcode required to access the User Portal on the login screen.
+              </p>
+            </div>
+            <form onSubmit={handleSave} className="space-y-3.5">
+              <input
+                type="text"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="e.g. 1234"
+                className="w-full min-h-[48px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-3 px-4 text-lg tracking-widest font-mono tabular-nums text-white focus:outline-none transition-colors"
+              />
+              {pinError && <p className="text-xs text-rose-400">{pinError}</p>}
+              <button
+                type="submit"
+                disabled={loading || !pin.trim()}
+                className="w-full min-h-[44px] py-2.5 bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-50 transition-colors rounded-xl font-semibold flex items-center justify-center gap-2 text-xs uppercase tracking-wider"
+              >
+                {loading ? (
+                  'Saving...'
+                ) : pinSuccess ? (
+                  <>
+                    <CheckCircle2 size={16} />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  'Save Access PIN'
+                )}
+              </button>
+            </form>
+          </div>
+
+          {/* STL Access PIN (4-Digit) */}
+          <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4">
+            <div>
+              <h3 className="font-bold text-base text-white">STL Portal Access PIN (4-Digit)</h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                Set the 4-digit passcode used in the middle STL tab on the login screen.
+              </p>
+            </div>
+            <form onSubmit={handleSaveStlPin} className="space-y-3.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={stlPin}
+                onChange={(e) => {
+                  setStlError('');
+                  setStlPin(e.target.value.replace(/\D/g, '').slice(0, 4));
+                }}
+                placeholder="e.g. 5678"
+                className="w-full min-h-[48px] bg-[#09090b] border border-zinc-800 focus:border-emerald-500 rounded-xl py-3 px-4 text-lg tracking-widest font-mono tabular-nums text-white focus:outline-none transition-colors"
+              />
+              {stlError && <p className="text-xs text-rose-400">{stlError}</p>}
+              <button
+                type="submit"
+                disabled={stlLoading || stlPin.length !== 4}
+                className="w-full min-h-[44px] py-2.5 px-5 bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors rounded-xl font-semibold flex items-center justify-center gap-2 text-xs uppercase tracking-wider"
+              >
+                {stlLoading ? (
+                  'Saving...'
+                ) : stlSuccess ? (
+                  <>
+                    <CheckCircle2 size={16} />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  'Save STL PIN'
+                )}
+              </button>
+            </form>
+          </div>
+
+          {/* Admin Fingerprint Lock */}
+          <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-zinc-800 space-y-4 lg:col-span-2">
         {(() => {
           const localAdminCred = getAdminLocalCredential();
           const isLocalActive = Boolean(adminFingerprintEnabled && localAdminCred);
@@ -1863,6 +2472,18 @@ function AdminSettingsView({
           );
         })()}
       </div>
+        </>
+      )}
+
+      {/* === GROUP: Data Cleanup === */}
+      {showCleanup && (
+        <>
+          <div className="lg:col-span-2 flex items-center gap-2 pt-1">
+            <span className="w-1.5 h-4 rounded-full bg-rose-500" aria-hidden="true" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-300">
+              Data Cleanup Zone
+            </h4>
+          </div>
 
       {/* Clear All History */}
       <div className="bg-[#111216] p-5 sm:p-6 rounded-2xl border border-rose-500/25 space-y-4 lg:col-span-2">
@@ -1877,9 +2498,12 @@ function AdminSettingsView({
           {!confirmClear ? (
             <button
               type="button"
-              onClick={() => setConfirmClear(true)}
-              disabled={clearing || !requests?.length}
-              className="min-h-[44px] px-4 py-2.5 bg-rose-500/10 text-rose-400 hover:bg-rose-600 hover:text-white border border-rose-500/30 disabled:opacity-40 transition-colors rounded-xl font-semibold text-xs flex items-center justify-center gap-2 shrink-0"
+              onClick={() => {
+                setClearHistoryStatus(null);
+                setConfirmClear(true);
+              }}
+              disabled={clearing}
+              className="min-h-[44px] px-4 py-2.5 bg-rose-500/10 text-rose-400 hover:bg-rose-600 hover:text-white border border-rose-500/30 disabled:opacity-40 transition-colors rounded-xl font-semibold text-xs flex items-center justify-center gap-2 shrink-0 whitespace-nowrap"
             >
               <Trash2 size={15} />
               <span>Clear All History</span>
@@ -1971,6 +2595,8 @@ function AdminSettingsView({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -2127,112 +2753,336 @@ function EditMemberModal({ member, onClose }: { member: TeamMember; onClose: () 
   );
 }
 
-// --- Admin Notification Center ---
+type ServiceLinkField =
+  | 'paymentCheckerUrl'
+  | 'meetingTimeInvoiceUrl'
+  | 'premiumWorkUrl'
+  | 'rulesUrl'
+  | 'logoMakerUrl'
+  | 'offerPortfolioUrl'
+  | 'subAdminApplyUrl'
+  | 'refundRequestUrl';
 
-function NotificationCenter({
-  notifications,
-  onClose,
+function AdminServiceLinksView({
+  paymentCheckerUrl,
+  meetingTimeInvoiceUrl,
+  premiumWorkUrl,
+  rulesUrl,
+  logoMakerUrl,
+  offerPortfolioUrl,
+  subAdminApplyUrl,
+  refundRequestUrl,
 }: {
-  notifications: RequestData[];
-  onClose: () => void;
+  paymentCheckerUrl: string;
+  meetingTimeInvoiceUrl: string;
+  premiumWorkUrl: string;
+  rulesUrl: string;
+  logoMakerUrl: string;
+  offerPortfolioUrl: string;
+  subAdminApplyUrl: string;
+  refundRequestUrl: string;
 }) {
-  const pendingRequests = notifications.filter((n) => n.status === 'pending');
+  const [values, setValues] = useState<Record<ServiceLinkField, string>>({
+    paymentCheckerUrl,
+    meetingTimeInvoiceUrl,
+    premiumWorkUrl,
+    rulesUrl,
+    logoMakerUrl,
+    offerPortfolioUrl,
+    subAdminApplyUrl,
+    refundRequestUrl,
+  });
+  const [savingField, setSavingField] = useState<ServiceLinkField | null>(null);
+  const [statuses, setStatuses] = useState<
+    Partial<Record<ServiceLinkField, { type: 'success' | 'error'; text: string }>>
+  >({});
 
-  const handleQuickApprove = async (id: string) => {
-    const targetReq = notifications.find((n) => n.id === id);
-    try {
-      await updateDoc(doc(db, 'requests', id), {
-        status: 'accepted',
-        updatedAt: serverTimestamp(),
-      });
-      if (targetReq?.submittedByUid) {
-        const typeLabel =
-          targetReq.type === 'seat_booking'
-            ? 'Seat Booking'
-            : targetReq.type === 'sure_shot'
-            ? 'Sure Shot'
-            : 'Withdrawal Request';
-        const candidate = targetReq.senderName || targetReq.recipientName || 'Applicant';
-        const amountPart = targetReq.amount ? ` (${formatBDT(targetReq.amount)})` : '';
-        void sendPushToMember({
-          memberId: targetReq.submittedByUid,
-          title: `${typeLabel} Accepted`,
-          body: `Your ${typeLabel} for ${candidate}${amountPart} was accepted by Admin.`,
-          tag: `member-req-${id}-accepted`,
-          url: '/',
-        });
+  useEffect(() => {
+    setValues({
+      paymentCheckerUrl,
+      meetingTimeInvoiceUrl,
+      premiumWorkUrl,
+      rulesUrl,
+      logoMakerUrl,
+      offerPortfolioUrl,
+      subAdminApplyUrl,
+      refundRequestUrl,
+    });
+  }, [
+    paymentCheckerUrl,
+    meetingTimeInvoiceUrl,
+    premiumWorkUrl,
+    rulesUrl,
+    logoMakerUrl,
+    offerPortfolioUrl,
+    subAdminApplyUrl,
+    refundRequestUrl,
+  ]);
+
+  const linkItems: {
+    field: ServiceLinkField;
+    label: string;
+    description: string;
+    placeholder: string;
+    icon: React.ReactNode;
+    savedUrl: string;
+  }[] = [
+    {
+      field: 'paymentCheckerUrl',
+      label: 'Payment Checker',
+      description: 'External verification portal opened by Leaders and Trainers.',
+      placeholder: 'https://example.com/payment-checker',
+      icon: <PaymentCheckerServiceIcon className="w-10 h-10" />,
+      savedUrl: paymentCheckerUrl,
+    },
+    {
+      field: 'meetingTimeInvoiceUrl',
+      label: 'Meeting Time Invoice',
+      description: 'Optional link for meeting time invoice schedule or tool.',
+      placeholder: 'https://example.com/meeting-time-invoice',
+      icon: <MeetingTimeInvoiceServiceIcon className="w-10 h-10" />,
+      savedUrl: meetingTimeInvoiceUrl,
+    },
+    {
+      field: 'premiumWorkUrl',
+      label: 'Premium Work',
+      description: 'Destination link for the Premium Work button (Leaders & Trainers).',
+      placeholder: 'https://example.com/premium-work',
+      icon: <PremiumWorkServiceIcon className="w-10 h-10" />,
+      savedUrl: premiumWorkUrl,
+    },
+    {
+      field: 'rulesUrl',
+      label: 'Rules',
+      description: 'Official rules & policy page opened from the Rules button.',
+      placeholder: 'https://example.com/rules',
+      icon: <RulesServiceIcon className="w-10 h-10" />,
+      savedUrl: rulesUrl,
+    },
+    {
+      field: 'logoMakerUrl',
+      label: 'Logo Maker',
+      description: 'External logo design tool opened from the Logo Maker button.',
+      placeholder: 'https://example.com/logo-maker',
+      icon: <LogoMakerServiceIcon className="w-10 h-10" />,
+      savedUrl: logoMakerUrl,
+    },
+    {
+      field: 'offerPortfolioUrl',
+      label: 'Offer Portfolio',
+      description: 'External offer portfolio showcase opened from the Offer Portfolio button.',
+      placeholder: 'https://example.com/offer-portfolio',
+      icon: <OfferPortfolioServiceIcon className="w-10 h-10" />,
+      savedUrl: offerPortfolioUrl,
+    },
+    {
+      field: 'subAdminApplyUrl',
+      label: 'Sub-Admin Apply',
+      description: 'Application form link for members applying for a Sub-Admin role.',
+      placeholder: 'https://example.com/sub-admin-apply',
+      icon: <SubAdminApplyServiceIcon className="w-10 h-10" />,
+      savedUrl: subAdminApplyUrl,
+    },
+    {
+      field: 'refundRequestUrl',
+      label: 'Refund Request',
+      description: 'Refund request form link opened by Leaders and Trainers.',
+      placeholder: 'https://example.com/refund-request',
+      icon: <RefundRequestServiceIcon className="w-10 h-10" />,
+      savedUrl: refundRequestUrl,
+    },
+  ];
+
+  const activeCount = linkItems.filter((item) => Boolean(sanitizeHttpUrl(item.savedUrl))).length;
+
+  const handleSave = async (field: ServiceLinkField, label: string, rawValue: string) => {
+    const trimmed = rawValue.trim();
+    if (trimmed) {
+      if (trimmed.length > 500) {
+        setStatuses((prev) => ({
+          ...prev,
+          [field]: { type: 'error', text: 'URL must be 500 characters or fewer.' },
+        }));
+        return;
       }
-    } catch (err) {
-      console.error(err);
+      const safe = sanitizeHttpUrl(trimmed);
+      if (!safe) {
+        setStatuses((prev) => ({
+          ...prev,
+          [field]: {
+            type: 'error',
+            text: 'Please enter a valid link starting with https:// or http://',
+          },
+        }));
+        return;
+      }
+    }
+
+    setSavingField(field);
+    setStatuses((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    try {
+      const normalized = trimmed ? sanitizeHttpUrl(trimmed) : '';
+      await setDoc(doc(db, 'settings', 'config'), { [field]: normalized }, { merge: true });
+      setValues((prev) => ({ ...prev, [field]: normalized }));
+      setStatuses((prev) => ({
+        ...prev,
+        [field]: {
+          type: 'success',
+          text: normalized ? `${label} link saved.` : `${label} link cleared.`,
+        },
+      }));
+    } catch (err: any) {
+      logFirestoreError(err, OperationType.UPDATE, 'settings/config');
+      setStatuses((prev) => ({
+        ...prev,
+        [field]: {
+          type: 'error',
+          text: err?.message || `Failed to save ${label} link.`,
+        },
+      }));
+    } finally {
+      setSavingField(null);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div onClick={onClose} className="fixed inset-0 bg-black/75" aria-hidden="true" />
-      <div className="relative w-full max-w-sm bg-[#111216] border-l border-zinc-800 flex flex-col z-10 h-full animate-modal-in">
-        <div className="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between">
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
-            <Bell className="text-indigo-400" size={18} />
-            <span>{TRANSLATIONS.NOTIFICATIONS}</span>
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-lg transition-colors"
-            aria-label="Close"
-          >
-            <X size={18} />
-          </button>
+    <div className="space-y-4">
+      <div className="bg-[#111216] border border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#09090b] border border-zinc-800 text-sky-400 flex items-center justify-center shrink-0">
+            <Link2 size={18} />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-white">Service Button Links</h3>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Dedicated panel to manage external URLs for Team Leader and Team Trainer menu buttons.
+            </p>
+          </div>
         </div>
+        <div className="text-xs font-medium text-zinc-300 bg-[#09090b] border border-zinc-800 px-3 py-2 rounded-xl tabular-nums shrink-0 self-start sm:self-center">
+          {activeCount} / {linkItems.length} Active
+        </div>
+      </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-          {pendingRequests.map((req) => (
-            <div
-              key={req.id}
-              className="rounded-xl border bg-[#09090b] border-zinc-800 p-3.5 space-y-3"
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {linkItems.map((item) => {
+          const safeCurrent = sanitizeHttpUrl(values[item.field]);
+          const isSaved = Boolean(sanitizeHttpUrl(item.savedUrl));
+          const busy = savingField === item.field;
+          const status = statuses[item.field];
+
+          return (
+            <form
+              key={item.field}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSave(item.field, item.label, values[item.field]);
+              }}
+              className="bg-[#111216] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5"
             >
-              <div className="flex justify-between items-start gap-2">
-                <div className="min-w-0">
-                  <span className="text-[11px] font-medium text-zinc-400">
-                    {req.type === 'seat_booking'
-                      ? 'Seat Booking'
-                      : req.type === 'sure_shot'
-                      ? 'Sure Shot'
-                      : 'Withdrawal'}
-                  </span>
-                  <h3 className="font-semibold text-white text-sm mt-0.5 truncate">
-                    {req.senderName || req.recipientName}
-                  </h3>
-                  {(req.senderNumber || req.whatsappNumber) && (
-                    <p className="text-xs text-zinc-400 font-mono tabular-nums truncate">
-                      {req.senderNumber || req.whatsappNumber}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-white border border-zinc-200 flex items-center justify-center shrink-0">
+                    {item.icon}
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-bold text-white truncate">{item.label}</h4>
+                    <p className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                      {item.description}
                     </p>
-                  )}
+                  </div>
                 </div>
-                <p className="font-mono tabular-nums font-bold text-sm text-emerald-400 shrink-0">
-                  {formatBDT(req.amount || 0)}
-                </p>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-1 rounded-lg border shrink-0 ${
+                    isSaved
+                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                  }`}
+                >
+                  {isSaved ? 'Live' : 'Empty'}
+                </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleQuickApprove(req.id)}
-                className="w-full min-h-[38px] py-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Check size={14} />
-                <span>Accept Request</span>
-              </button>
-            </div>
-          ))}
+              <div className="space-y-2">
+                <input
+                  type="url"
+                  value={values[item.field]}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setValues((prev) => ({ ...prev, [item.field]: nextVal }));
+                    setStatuses((prev) => {
+                      const next = { ...prev };
+                      delete next[item.field];
+                      return next;
+                    });
+                  }}
+                  placeholder={item.placeholder}
+                  aria-label={`${item.label} URL`}
+                  className="w-full min-h-[44px] bg-[#09090b] border border-zinc-800 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
+                />
 
-          {pendingRequests.length === 0 && (
-            <div className="text-center py-28 text-zinc-500 space-y-2">
-              <CheckCircle2 size={32} className="mx-auto opacity-30" />
-              <p className="text-xs">No pending notifications</p>
-            </div>
-          )}
-        </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    {safeCurrent ? (
+                      <a
+                        href={safeCurrent}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium text-sky-400 hover:text-sky-300 inline-flex items-center gap-1"
+                      >
+                        <span>Test Link</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    ) : (
+                      <span className="text-[11px] text-zinc-500">Enter https:// or http:// URL</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {values[item.field] && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSave(item.field, item.label, '')}
+                        className="min-h-[38px] px-3 py-1.5 bg-[#181a20] hover:bg-zinc-800 border border-zinc-800 text-zinc-300 rounded-xl text-xs font-medium transition-colors disabled:opacity-50"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="min-h-[38px] px-4 py-1.5 bg-white hover:bg-zinc-200 text-zinc-950 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {busy ? 'Saving...' : 'Save Link'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {status && (
+                <div
+                  className={`text-xs font-medium px-3 py-2 rounded-xl border flex items-center gap-2 ${
+                    status.type === 'success'
+                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                      : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                  }`}
+                >
+                  {status.type === 'success' ? (
+                    <CheckCircle2 size={14} className="shrink-0" />
+                  ) : (
+                    <AlertTriangle size={14} className="shrink-0" />
+                  )}
+                  <span>{status.text}</span>
+                </div>
+              )}
+            </form>
+          );
+        })}
       </div>
     </div>
   );

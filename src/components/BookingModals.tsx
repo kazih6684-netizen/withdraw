@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Banknote,
-  Calendar,
   CheckCircle2,
   Clock,
   Download,
@@ -13,27 +12,61 @@ import {
   Image as ImageIcon,
   Plus,
   Send,
-  Shield,
   Smartphone,
   Upload,
   User as UserIcon,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   addDoc,
   collection,
   db,
-  handleFirestoreError,
+  logFirestoreError,
   OperationType,
   serverTimestamp,
 } from '../lib/firebase';
 import { RequestData, TeamMember, UserProfile } from '../types';
 import { TRANSLATIONS } from '../constants';
 import { MemberDesignBadge } from './MemberDesignBadge';
-import { CountdownTimer, StatusBadge } from './SharedUI';
+import { CountdownTimer } from './SharedUI';
+import {
+  FormalInvoiceSheet,
+  InvoiceSection,
+  resolveStatusTone,
+} from './FormalInvoiceSheet';
 import { compressUploadedImage, formatBDT, saveMySubmittedRequestId } from '../utils/helpers';
-import { sendPushToAdmin } from '../utils/notifications';
+
+function formatInvoiceDates(raw: any): { shortDate: string; fullDateTime: string } {
+  const dateObj: Date = raw?.toDate
+    ? raw.toDate()
+    : raw instanceof Date
+    ? raw
+    : raw
+    ? new Date(raw)
+    : new Date();
+  const safeDate = Number.isNaN(dateObj.getTime()) ? new Date() : dateObj;
+  const shortDate = safeDate.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const timePart = safeDate.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return {
+    shortDate,
+    fullDateTime: `${shortDate}, ${timePart}`,
+  };
+}
+
+function getFallbackInvoiceNo(prefix: string, id?: string): string {
+  if (id) {
+    const clean = id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+    if (clean.length > 0) return `${prefix}-${clean}`;
+  }
+  return `${prefix}-000000`;
+}
 
 // --- Sure Shot Pre-Booking Modal ---
 
@@ -165,12 +198,6 @@ export function SureShotPreBookingModal({
       });
 
       saveMySubmittedRequestId(docRef.id);
-      void sendPushToAdmin({
-        title: 'New Sure Shot Pre-Booking',
-        body: `${trimmedName} (${trimmedNumber}) · Submitted by ${member.name}`,
-        tag: `admin-req-${docRef.id}`,
-        url: '/',
-      });
 
       const createdReq: RequestData = {
         id: docRef.id,
@@ -195,7 +222,8 @@ export function SureShotPreBookingModal({
 
       onSuccessSubmitted(createdReq);
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'requests');
+      logFirestoreError(error, OperationType.CREATE, 'requests');
+      setFormError('Could not submit your pre-booking. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -218,7 +246,7 @@ export function SureShotPreBookingModal({
               <ArrowLeft size={16} />
               <span className="hidden sm:inline">{step === 'form' ? 'Rules' : 'Back'}</span>
             </button>
-            <MemberDesignBadge name={member.name} role={member.role} size="sm" />
+            <MemberDesignBadge name={member.name} role={member.role} avatarUrl={member.avatar} size="sm" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-amber-400 truncate">
                 {isLeader ? 'Team Leader' : 'Team Trainer'} · Booking #{sequenceNumber}
@@ -256,7 +284,7 @@ export function SureShotPreBookingModal({
         {step === 'conditions' ? (
           <div className="bg-[#111216] border border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
             <div className="flex items-center gap-3.5 pb-4 border-b border-zinc-800">
-              <MemberDesignBadge name={member.name} role={member.role} size="lg" />
+              <MemberDesignBadge name={member.name} role={member.role} avatarUrl={member.avatar} size="lg" />
               <div className="min-w-0">
                 <p className="text-xs text-zinc-400">
                   {isLeader ? 'Team Leader' : 'Team Trainer'} ·{' '}
@@ -314,43 +342,45 @@ export function SureShotPreBookingModal({
           </div>
         ) : (
           <div className="bg-[#111216] border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-5">
-            <form onSubmit={handleFinalSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
-                  <UserIcon size={13} className="text-zinc-400" />
-                  <span>Candidate Full Name <span className="text-rose-400">*</span></span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={candidateName}
-                  onChange={(e) => setCandidateName(e.target.value)}
-                  placeholder="Enter candidate name"
-                  className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
-                  <Smartphone size={13} className="text-zinc-400" />
-                  <span>Candidate Phone / WhatsApp <span className="text-rose-400">*</span></span>
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={candidateNumber}
-                  onChange={(e) => setCandidateNumber(e.target.value)}
-                  placeholder="017XXXXXXXX"
-                  className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <label className="font-medium text-zinc-300 flex items-center gap-1.5">
-                    <ImageIcon size={13} className="text-zinc-400" />
-                    <span>Attachments (Optional)</span>
+            <form onSubmit={handleFinalSubmit} className="space-y-5">
+              <div className="space-y-3.5">
+                <h4 className="text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-400 pb-2 border-b border-zinc-800">
+                  Candidate Details
+                </h4>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                    Full Name <span className="text-rose-400">*</span>
                   </label>
+                  <input
+                    type="text"
+                    required
+                    value={candidateName}
+                    onChange={(e) => setCandidateName(e.target.value)}
+                    placeholder="Enter candidate name"
+                    className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                    Phone / WhatsApp <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={candidateNumber}
+                    onChange={(e) => setCandidateNumber(e.target.value)}
+                    placeholder="017XXXXXXXX"
+                    className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
+                  <h4 className="text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-400">
+                    Attachments (Optional)
+                  </h4>
                   <span className="font-mono tabular-nums text-zinc-400">
                     {uploadedImages.length}/10
                   </span>
@@ -476,9 +506,11 @@ export function SureShotPreBookingModal({
 
 export function SureShotInvoiceModal({
   booking,
+  appLogoUrl,
   onClose,
 }: {
   booking: RequestData;
+  appLogoUrl?: string;
   onClose: () => void;
   onOpenHistory?: () => void;
 }) {
@@ -486,23 +518,50 @@ export function SureShotInvoiceModal({
   const [downloading, setDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
 
-  const issueDate = booking.createdAt?.toDate
-    ? booking.createdAt.toDate().toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : new Date().toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+  const { shortDate, fullDateTime } = formatInvoiceDates(booking.createdAt);
+  const refId = booking.refId || getFallbackInvoiceNo('SSB', booking.id);
+  const cleanRef = refId.replace(/^#/, '');
+  const statusUpper = (booking.status || 'pending').toUpperCase();
 
-  const refId = booking.refId || `SSB-${Math.floor(100000 + Math.random() * 900000)}`;
+  const sections: InvoiceSection[] = [
+    {
+      title: 'Booking information',
+      rows: [
+        { label: 'Candidate', value: booking.senderName || 'N/A' },
+        ...(booking.whatsappNumber || booking.senderNumber
+          ? [
+              {
+                label: 'Phone / WhatsApp',
+                value: booking.whatsappNumber || booking.senderNumber,
+                mono: true,
+              },
+            ]
+          : []),
+        { label: 'Assigned member', value: booking.recipientName || 'N/A' },
+        { label: 'Booking sequence', value: `#${booking.bookingSequence || 1}`, mono: true },
+        ...(booking.studentId
+          ? [{ label: 'Student ID', value: booking.studentId, mono: true }]
+          : []),
+        ...(booking.images && booking.images.length > 0
+          ? [
+              {
+                label: 'Attachments',
+                value: `${booking.images.length} file(s) attached`,
+                emphasis: 'emerald' as const,
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      title: 'Verification & timing',
+      rows: [
+        { label: 'Payment rule', value: '20 min – 6 hr window' },
+        { label: 'Issued at', value: fullDateTime },
+        { label: 'Status', value: statusUpper, emphasis: resolveStatusTone(booking.status) === 'emerald' ? 'emerald' : 'navy' },
+      ],
+    },
+  ];
 
   const handleDownload = async () => {
     if (!receiptRef.current) return;
@@ -510,12 +569,12 @@ export function SureShotInvoiceModal({
     try {
       const dataUrl = await toPng(receiptRef.current, {
         cacheBust: true,
-        pixelRatio: 2,
+        pixelRatio: 2.5,
         backgroundColor: '#ffffff',
       });
       const link = document.createElement('a');
       link.href = dataUrl;
-      link.download = `Sure_Shot_Invoice_${refId}.png`;
+      link.download = `Sure_Shot_Invoice_${cleanRef}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -545,7 +604,7 @@ export function SureShotInvoiceModal({
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-zinc-400 truncate">Unity Earning</p>
               <h2 className="text-sm sm:text-base font-bold text-white truncate">
-                Sure Shot Pre-Booking Receipt
+                Sure Shot Pre-Booking Invoice
               </h2>
             </div>
           </div>
@@ -560,81 +619,35 @@ export function SureShotInvoiceModal({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-md mx-auto px-4 py-6 sm:py-8 flex flex-col justify-center gap-4">
-        {/* Crisp White Paper Invoice for Export */}
-        <div
+      <main className="flex-1 w-full max-w-xl mx-auto px-3 sm:px-4 py-5 sm:py-8 flex flex-col justify-center gap-4">
+        <FormalInvoiceSheet
           ref={receiptRef}
-          className="w-full bg-white rounded-2xl p-5 border border-slate-200 flex flex-col gap-3 relative overflow-hidden text-left text-slate-900"
-        >
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-900" />
-
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 pt-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-                <Zap size={18} />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 tracking-wide">UNITY EARNING</h2>
-                <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                  Sure Shot Pre-Booking #{booking.bookingSequence || 1}
-                </p>
-              </div>
+          invoiceNumber={refId}
+          subtitle="Official sure shot invoice"
+          badgeText={`SURE SHOT #${booking.bookingSequence || 1}`}
+          statusText={statusUpper}
+          statusTone={resolveStatusTone(booking.status)}
+          dateText={shortDate}
+          shortDateText={shortDate}
+          appLogoUrl={appLogoUrl}
+          signatureName={booking.senderName}
+          signatureLabel={booking.senderRole === 'trainer' ? 'Team Trainer' : 'Team Leader'}
+          sections={sections}
+          topSlot={
+            <div className="bg-[#F8FAFC] rounded-lg px-3 py-1.5 border border-[#E2E8F0] flex items-center justify-between gap-2">
+              <span className="text-[10px] font-medium text-[#475569] flex items-center gap-1.5">
+                <Clock size={13} className="text-[#0F2B5B]" />
+                <span>Time Remaining</span>
+              </span>
+              <CountdownTimer
+                createdAt={booking.createdAt}
+                expiresAt={booking.expiresAt}
+                variant="compact"
+                onLight
+              />
             </div>
-            <StatusBadge status={booking.status || 'pending'} onLight />
-          </div>
-
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
-              <Clock size={14} className="text-slate-500" />
-              Time Remaining
-            </span>
-            <CountdownTimer
-              createdAt={booking.createdAt}
-              expiresAt={booking.expiresAt}
-              variant="compact"
-              onLight
-            />
-          </div>
-
-          <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl px-3.5 text-xs bg-slate-50/50">
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Booking ID</span>
-              <span className="font-mono font-bold text-slate-900">{refId}</span>
-            </div>
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Candidate</span>
-              <span className="font-semibold text-slate-900">{booking.senderName || 'N/A'}</span>
-            </div>
-            {(booking.whatsappNumber || booking.senderNumber) && (
-              <div className="flex justify-between items-center py-2.5">
-                <span className="text-slate-500 font-medium">Phone / WhatsApp</span>
-                <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                  {booking.whatsappNumber || booking.senderNumber}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Assigned Member</span>
-              <span className="font-semibold text-slate-900">{booking.recipientName || 'N/A'}</span>
-            </div>
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Issued At</span>
-              <span className="font-mono text-slate-700 text-[11px]">{issueDate}</span>
-            </div>
-            {booking.images && booking.images.length > 0 && (
-              <div className="flex justify-between items-center py-2.5">
-                <span className="text-slate-500 font-medium">Attachments</span>
-                <span className="font-semibold text-emerald-700">
-                  {booking.images.length} file(s) attached
-                </span>
-              </div>
-            )}
-          </div>
-
-          <p className="text-[10px] text-center text-slate-500 pt-0.5">
-            Payment is accepted only between 20 minutes and 6 hours from issue time.
-          </p>
-        </div>
+          }
+        />
 
         {downloadSuccess && (
           <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium py-2.5 px-3 rounded-xl text-center flex items-center justify-center gap-2">
@@ -750,28 +763,51 @@ export function PostBookingSuccessModal({
 
 export function InvoiceReceiptModal({
   booking,
+  appLogoUrl,
   onClose,
 }: {
   booking: RequestData;
+  appLogoUrl?: string;
   onClose: () => void;
 }) {
   const receiptRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
 
-  const issueDate = booking.createdAt?.toDate
-    ? booking.createdAt.toDate().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      });
+  const { shortDate, fullDateTime } = formatInvoiceDates(booking.createdAt);
+  const refId = booking.refId || getFallbackInvoiceNo('UE', booking.id);
+  const cleanRef = refId.replace(/^#/, '');
+  const statusUpper = (booking.status || 'pending').toUpperCase();
 
-  const refId = booking.refId || `#UE-${Math.floor(10000 + Math.random() * 90000)}`;
+  const sections: InvoiceSection[] = [
+    {
+      title: 'Booking information',
+      rows: [
+        { label: 'Candidate', value: booking.senderName || 'N/A' },
+        {
+          label: 'WhatsApp number',
+          value: booking.whatsappNumber || booking.senderNumber || 'N/A',
+          mono: true,
+        },
+        { label: 'Counselor / leader', value: booking.recipientName || 'N/A' },
+        { label: 'Request type', value: 'Seat Booking' },
+      ],
+    },
+    {
+      title: 'Payment & transaction',
+      rows: [
+        { label: 'Payment method', value: booking.paymentMethod || 'BKASH' },
+        { label: 'Transaction ID', value: booking.trxDigit || 'N/A', mono: true },
+        {
+          label: 'Amount paid',
+          value: formatBDT(booking.amount),
+          mono: true,
+          emphasis: 'emerald',
+        },
+        { label: 'Date and time', value: fullDateTime },
+      ],
+    },
+  ];
 
   const handleDownload = async () => {
     if (!receiptRef.current) return;
@@ -779,12 +815,12 @@ export function InvoiceReceiptModal({
     try {
       const dataUrl = await toPng(receiptRef.current, {
         cacheBust: true,
-        pixelRatio: 2,
+        pixelRatio: 2.5,
         backgroundColor: '#ffffff',
       });
       const link = document.createElement('a');
       link.href = dataUrl;
-      link.download = `Seat_Booking_Receipt_${refId.replace('#', '')}.png`;
+      link.download = `Seat_Booking_Invoice_${cleanRef}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -814,7 +850,7 @@ export function InvoiceReceiptModal({
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-zinc-400 truncate">Unity Earning</p>
               <h2 className="text-sm sm:text-base font-bold text-white truncate">
-                Seat Booking Receipt
+                Seat Booking Invoice
               </h2>
             </div>
           </div>
@@ -829,76 +865,21 @@ export function InvoiceReceiptModal({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-md mx-auto px-4 py-6 sm:py-8 flex flex-col justify-center gap-4">
-        <div
+      <main className="flex-1 w-full max-w-xl mx-auto px-3 sm:px-4 py-5 sm:py-8 flex flex-col justify-center gap-4">
+        <FormalInvoiceSheet
           ref={receiptRef}
-          className="w-full bg-white rounded-2xl p-5 border border-slate-200 flex flex-col gap-3 relative overflow-hidden text-left text-slate-900"
-        >
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-900" />
-
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 pt-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-                <Shield size={18} />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 tracking-wide">UNITY EARNING</h2>
-                <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                  Seat Booking Receipt
-                </p>
-              </div>
-            </div>
-            <StatusBadge status={booking.status || 'pending'} onLight />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <p className="text-[10px] font-semibold uppercase text-slate-500 tracking-wider">Ref ID</p>
-              <p className="text-xs font-bold text-slate-900 font-mono mt-0.5">{refId}</p>
-            </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex justify-between items-center">
-              <div>
-                <p className="text-[10px] font-semibold uppercase text-slate-500 tracking-wider">Issue Date</p>
-                <p className="text-xs font-semibold text-slate-900 mt-0.5">{issueDate}</p>
-              </div>
-              <Calendar size={15} className="text-slate-400" />
-            </div>
-          </div>
-
-          <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl px-3.5 text-xs bg-slate-50/50">
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Candidate</span>
-              <span className="font-semibold text-slate-900">{booking.senderName || 'N/A'}</span>
-            </div>
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Counselor / Leader</span>
-              <span className="font-semibold text-slate-900">{booking.recipientName || 'N/A'}</span>
-            </div>
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Phone / WhatsApp</span>
-              <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                {booking.whatsappNumber || booking.senderNumber || 'N/A'}
-              </span>
-            </div>
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Payment Method</span>
-              <span className="font-mono font-semibold text-slate-900">
-                {booking.paymentMethod || 'BKASH'} · {booking.trxDigit || 'N/A'}
-              </span>
-            </div>
-            <div className="flex justify-between items-center py-2.5">
-              <span className="text-slate-500 font-medium">Amount Paid</span>
-              <span className="font-mono font-bold text-emerald-700 text-sm tabular-nums">
-                {formatBDT(booking.amount)}
-              </span>
-            </div>
-          </div>
-
-          <div className="border-t border-dashed border-slate-200 pt-2.5 flex items-center justify-between text-[10px] text-slate-500">
-            <span className="font-semibold text-slate-700">Official Digital Receipt</span>
-            <span className="font-mono">UNITY EARNING</span>
-          </div>
-        </div>
+          invoiceNumber={refId}
+          subtitle="Official seat booking invoice"
+          badgeText="SEAT BOOKING"
+          statusText={statusUpper}
+          statusTone={resolveStatusTone(booking.status)}
+          dateText={shortDate}
+          shortDateText={shortDate}
+          appLogoUrl={appLogoUrl}
+          signatureName={booking.senderName}
+          signatureLabel={booking.senderRole === 'trainer' ? 'Team Trainer' : 'Team Leader'}
+          sections={sections}
+        />
 
         {downloadSuccess && (
           <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium py-2.5 px-3 rounded-xl text-center flex items-center justify-center gap-2">
@@ -959,10 +940,20 @@ export function SeatBookingModal({
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'BKASH' | 'NAGAD' | 'ROCKET' | 'CASH'>('BKASH');
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName || !whatsappNumber || !amount) return;
+    setFormError('');
+    const numericAmount = Number(amount);
+    if (!fullName.trim() || !whatsappNumber.trim() || !amount) {
+      setFormError('Please complete all required fields.');
+      return;
+    }
+    if (isNaN(numericAmount) || numericAmount <= 0) {
+      setFormError('Please enter a valid positive amount.');
+      return;
+    }
     setLoading(true);
     const generatedRef = `#UE-${Math.floor(10000 + Math.random() * 90000)}`;
 
@@ -971,14 +962,14 @@ export function SeatBookingModal({
         refId: generatedRef,
         type: 'seat_booking',
         senderId: sender?.uid || 'guest',
-        senderName: fullName,
-        senderNumber: whatsappNumber,
+        senderName: fullName.trim().slice(0, 120),
+        senderNumber: whatsappNumber.trim().slice(0, 40),
         senderRole: sender?.role || 'user',
         recipientName: member.name,
         recipientNumber: member.number || '',
-        amount: Number(amount),
-        trxDigit: trxDigit || '',
-        whatsappNumber: whatsappNumber,
+        amount: numericAmount,
+        trxDigit: trxDigit.trim().slice(0, 80),
+        whatsappNumber: whatsappNumber.trim().slice(0, 40),
         paymentMethod: paymentMethod,
         note: `Seat Booking via ${paymentMethod}`,
         submittedByUid: member.id,
@@ -989,25 +980,19 @@ export function SeatBookingModal({
       });
 
       saveMySubmittedRequestId(docRef.id);
-      void sendPushToAdmin({
-        title: 'New Seat Booking',
-        body: `${fullName} · ${formatBDT(Number(amount))} via ${paymentMethod} (${member.name})`,
-        tag: `admin-req-${docRef.id}`,
-        url: '/',
-      });
 
       const createdReq: RequestData = {
         id: docRef.id,
         refId: generatedRef,
         type: 'seat_booking',
         senderId: sender?.uid || 'guest',
-        senderName: fullName,
-        senderNumber: whatsappNumber,
+        senderName: fullName.trim(),
+        senderNumber: whatsappNumber.trim(),
         senderRole: sender?.role || 'user',
         recipientName: member.name,
-        amount: Number(amount),
-        trxDigit: trxDigit || '',
-        whatsappNumber: whatsappNumber,
+        amount: numericAmount,
+        trxDigit: trxDigit.trim(),
+        whatsappNumber: whatsappNumber.trim(),
         paymentMethod: paymentMethod,
         submittedByUid: member.id,
         status: 'pending',
@@ -1016,7 +1001,8 @@ export function SeatBookingModal({
 
       onSuccessSubmitted(createdReq);
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'requests');
+      logFirestoreError(error, OperationType.CREATE, 'requests');
+      setFormError('Could not submit your seat booking. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -1037,7 +1023,7 @@ export function SeatBookingModal({
               <ArrowLeft size={16} />
               <span className="hidden sm:inline">Back</span>
             </button>
-            <MemberDesignBadge name={member.name} role={member.role} size="sm" />
+            <MemberDesignBadge name={member.name} role={member.role} avatarUrl={member.avatar} size="sm" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-zinc-400 truncate">
                 {isLeader ? 'Team Leader' : 'Team Trainer'} · {member.name}
@@ -1070,7 +1056,7 @@ export function SeatBookingModal({
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
         <div className="bg-[#111216] border border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
           <div className="flex items-center gap-3.5 pb-4 border-b border-zinc-800">
-            <MemberDesignBadge name={member.name} role={member.role} size="lg" />
+            <MemberDesignBadge name={member.name} role={member.role} avatarUrl={member.avatar} size="lg" />
             <div className="min-w-0">
               <p className="text-xs text-zinc-400">
                 Seat Allocation · {isLeader ? 'Team Leader' : 'Team Trainer'}
@@ -1079,91 +1065,107 @@ export function SeatBookingModal({
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
-                <UserIcon size={13} className="text-zinc-400" />
-                <span>Candidate Full Name</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Enter full name"
-                className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-3.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-400 pb-2 border-b border-zinc-800">
+                Candidate Details
+              </h4>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
-                  <Banknote size={13} className="text-zinc-400" />
-                  <span>Amount (BDT)</span>
-                </label>
-                <input
-                  type="number"
-                  required
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
-                  <Send size={13} className="text-zinc-400" />
-                  <span>Trx ID / Digits</span>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  Full Name <span className="text-rose-400">*</span>
                 </label>
                 <input
                   type="text"
-                  value={trxDigit}
-                  onChange={(e) => setTrxDigit(e.target.value)}
-                  placeholder="Transaction ID"
-                  className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono transition-colors"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter full name"
+                  className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  WhatsApp / Phone <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={whatsappNumber}
+                  onChange={(e) => setWhatsappNumber(e.target.value)}
+                  placeholder="017XXXXXXXX"
+                  className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
                 />
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
-                <Smartphone size={13} className="text-zinc-400" />
-                <span>WhatsApp / Phone Number</span>
-              </label>
-              <input
-                type="tel"
-                required
-                value={whatsappNumber}
-                onChange={(e) => setWhatsappNumber(e.target.value)}
-                placeholder="017XXXXXXXX"
-                className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
-              />
-            </div>
+            <div className="space-y-3.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-400 pb-2 border-b border-zinc-800">
+                Payment Details
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                    Amount (BDT) <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                    Trx ID / Digits
+                  </label>
+                  <input
+                    type="text"
+                    value={trxDigit}
+                    onChange={(e) => setTrxDigit(e.target.value)}
+                    placeholder="Transaction ID"
+                    className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono transition-colors"
+                  />
+                </div>
+              </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">Payment Method</label>
-              <div className="grid grid-cols-4 gap-2">
-                {(['BKASH', 'NAGAD', 'ROCKET', 'CASH'] as const).map((method) => (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => setPaymentMethod(method)}
-                    className={`min-h-[44px] py-2 rounded-xl text-xs font-semibold transition-colors border ${
-                      paymentMethod === method
-                        ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                        : 'bg-[#09090b] text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                    }`}
-                  >
-                    {method}
-                  </button>
-                ))}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  Payment Method
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(['BKASH', 'NAGAD', 'ROCKET', 'CASH'] as const).map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => setPaymentMethod(method)}
+                      className={`min-h-[44px] py-2 rounded-xl text-xs font-semibold transition-colors border ${
+                        paymentMethod === method
+                          ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                          : 'bg-[#0a0b0e] text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                      }`}
+                    >
+                      {method}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
+
+            {formError && (
+              <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium py-2.5 px-3 rounded-xl flex items-center gap-2">
+                <AlertTriangle size={14} className="shrink-0 text-rose-400" />
+                <span>{formError}</span>
+              </div>
+            )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[48px] py-3 bg-white hover:bg-zinc-200 disabled:opacity-50 text-zinc-950 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors mt-2"
+              className="w-full min-h-[48px] py-3 bg-zinc-100 hover:bg-white disabled:opacity-50 text-zinc-950 rounded-xl font-semibold text-xs transition-colors mt-2"
             >
               {loading ? 'Submitting...' : TRANSLATIONS.RESERVE_SEAT}
             </button>
@@ -1199,11 +1201,13 @@ export function WithdrawModal({
   sender,
   onClose,
   onOpenHistory,
+  onSuccessSubmitted,
 }: {
   member: TeamMember;
   sender: UserProfile | null;
   onClose: () => void;
   onOpenHistory: () => void;
+  onSuccessSubmitted?: (req: RequestData) => void;
 }) {
   const [senderName, setSenderName] = useState(sender?.name || '');
   const [senderNumber, setSenderNumber] = useState('');
@@ -1211,24 +1215,37 @@ export function WithdrawModal({
   const [paymentMethod, setPaymentMethod] = useState<'BKASH' | 'NAGAD' | 'ROCKET' | 'CASH'>('BKASH');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!senderName || !senderNumber || !amount) return;
+    setFormError('');
+    const numericAmount = Number(amount);
+    if (!senderName.trim() || !senderNumber.trim() || !amount) {
+      setFormError('Please complete all required fields.');
+      return;
+    }
+    if (isNaN(numericAmount) || numericAmount <= 0) {
+      setFormError('Please enter a valid positive amount.');
+      return;
+    }
     setLoading(true);
+    const generatedRef = `WD-${Math.floor(100000 + Math.random() * 900000)}`;
+    const now = new Date();
     try {
       const docRef = await addDoc(collection(db, 'requests'), {
+        refId: generatedRef,
         type: 'withdraw',
         senderId: sender?.uid || 'guest',
-        senderName: senderName,
-        senderNumber: senderNumber,
-        senderRole: sender?.role || 'user',
+        senderName: senderName.trim().slice(0, 120),
+        senderNumber: senderNumber.trim().slice(0, 40),
+        senderRole: member.role,
         recipientName: member.name,
         recipientNumber: member.number || '',
-        amount: Number(amount),
+        amount: numericAmount,
         paymentMethod: paymentMethod,
-        note: note,
+        note: note.trim().slice(0, 500),
         submittedByUid: member.id,
         submittedByName: member.name,
         submittedByRole: member.role,
@@ -1237,16 +1254,36 @@ export function WithdrawModal({
       });
 
       saveMySubmittedRequestId(docRef.id);
-      void sendPushToAdmin({
-        title: 'New Withdrawal Request',
-        body: `${senderName} · ${formatBDT(Number(amount))} via ${paymentMethod} (${member.name})`,
-        tag: `admin-req-${docRef.id}`,
-        url: '/',
-      });
-      setSubmitted(true);
-      setTimeout(onClose, 1600);
+
+      const createdReq: RequestData = {
+        id: docRef.id,
+        refId: generatedRef,
+        type: 'withdraw',
+        senderId: sender?.uid || 'guest',
+        senderName: senderName.trim().slice(0, 120),
+        senderNumber: senderNumber.trim().slice(0, 40),
+        senderRole: member.role,
+        recipientName: member.name,
+        recipientNumber: member.number || '',
+        amount: numericAmount,
+        paymentMethod: paymentMethod,
+        note: note.trim().slice(0, 500),
+        submittedByUid: member.id,
+        submittedByName: member.name,
+        submittedByRole: member.role,
+        status: 'pending',
+        createdAt: now,
+      };
+
+      if (onSuccessSubmitted) {
+        onSuccessSubmitted(createdReq);
+      } else {
+        setSubmitted(true);
+        setTimeout(onClose, 1600);
+      }
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'requests');
+      logFirestoreError(error, OperationType.CREATE, 'requests');
+      setFormError('Could not submit withdrawal request. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -1281,7 +1318,7 @@ export function WithdrawModal({
               <ArrowLeft size={16} />
               <span className="hidden sm:inline">Back</span>
             </button>
-            <MemberDesignBadge name={member.name} role={member.role} size="sm" />
+            <MemberDesignBadge name={member.name} role={member.role} avatarUrl={member.avatar} size="sm" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-zinc-400 truncate">
                 {member.role === 'leader' ? 'Team Leader' : 'Team Trainer'} · {member.name}
@@ -1316,7 +1353,7 @@ export function WithdrawModal({
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
         <div className="bg-[#111216] rounded-2xl p-5 sm:p-6 border border-zinc-800 flex flex-col gap-5">
           <div className="flex items-center gap-3.5 pb-4 border-b border-zinc-800">
-            <MemberDesignBadge name={member.name} role={member.role} size="lg" />
+            <MemberDesignBadge name={member.name} role={member.role} avatarUrl={member.avatar} size="lg" />
             <div className="min-w-0">
               <p className="text-xs text-zinc-400">
                 Withdrawal Request · {member.role === 'leader' ? 'Team Leader' : 'Team Trainer'}
@@ -1325,80 +1362,108 @@ export function WithdrawModal({
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">{TRANSLATIONS.NAME} *</label>
-              <input
-                type="text"
-                required
-                value={senderName}
-                onChange={(e) => setSenderName(e.target.value)}
-                placeholder="Your full name"
-                className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-3.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-400 pb-2 border-b border-zinc-800">
+                Account Details
+              </h4>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-300">{TRANSLATIONS.NUMBER} *</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  {TRANSLATIONS.NAME} <span className="text-rose-400">*</span>
+                </label>
                 <input
-                  type="tel"
+                  type="text"
                   required
-                  value={senderNumber}
-                  onChange={(e) => setSenderNumber(e.target.value)}
-                  placeholder="Account number"
-                  className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
+                  value={senderName}
+                  onChange={(e) => setSenderName(e.target.value)}
+                  placeholder="Your full name"
+                  className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none transition-colors"
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                    {TRANSLATIONS.NUMBER} <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={senderNumber}
+                    onChange={(e) => setSenderNumber(e.target.value)}
+                    placeholder="Account number"
+                    className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                    {TRANSLATIONS.AMOUNT} <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full min-h-[46px] bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-400 pb-2 border-b border-zinc-800">
+                Payout Method &amp; Note
+              </h4>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-zinc-300">{TRANSLATIONS.AMOUNT} *</label>
-                <input
-                  type="number"
-                  required
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full min-h-[46px] bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none font-mono tabular-nums transition-colors"
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  Payment Method
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(['BKASH', 'NAGAD', 'ROCKET', 'CASH'] as const).map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => setPaymentMethod(method)}
+                      className={`min-h-[44px] py-2 rounded-xl text-xs font-semibold transition-colors border ${
+                        paymentMethod === method
+                          ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                          : 'bg-[#0a0b0e] text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                      }`}
+                    >
+                      {method}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                  {TRANSLATIONS.NOTE}
+                </label>
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Optional reference or payout details..."
+                  rows={3}
+                  className="w-full bg-[#0a0b0e] border border-zinc-800 focus:border-zinc-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none resize-none transition-colors"
                 />
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">Payment Method</label>
-              <div className="grid grid-cols-4 gap-2">
-                {(['BKASH', 'NAGAD', 'ROCKET', 'CASH'] as const).map((method) => (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => setPaymentMethod(method)}
-                    className={`min-h-[44px] py-2 rounded-xl text-xs font-semibold transition-colors border ${
-                      paymentMethod === method
-                        ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                        : 'bg-[#09090b] text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                    }`}
-                  >
-                    {method}
-                  </button>
-                ))}
+            {formError && (
+              <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium py-2.5 px-3 rounded-xl flex items-center gap-2">
+                <AlertTriangle size={14} className="shrink-0 text-rose-400" />
+                <span>{formError}</span>
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-300">{TRANSLATIONS.NOTE}</label>
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Optional reference or payout details..."
-                rows={3}
-                className="w-full bg-[#09090b] border border-zinc-800 focus:border-indigo-500 rounded-xl py-2.5 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none resize-none transition-colors"
-              />
-            </div>
+            )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[48px] py-3 bg-white hover:bg-zinc-200 disabled:opacity-50 text-zinc-950 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors"
+              className="w-full min-h-[48px] py-3 bg-zinc-100 hover:bg-white disabled:opacity-50 text-zinc-950 rounded-xl font-semibold text-xs transition-colors"
             >
               {loading ? 'Submitting...' : 'Submit Withdrawal Request'}
             </button>
@@ -1426,3 +1491,181 @@ export function WithdrawModal({
     </div>
   );
 }
+
+// --- Withdrawal Request Digital Invoice Modal ---
+
+export function WithdrawInvoiceModal({
+  withdrawal,
+  appLogoUrl,
+  onClose,
+}: {
+  withdrawal: RequestData;
+  appLogoUrl?: string;
+  onClose: () => void;
+}) {
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadSuccess, setDownloadSuccess] = useState(false);
+
+  const { shortDate, fullDateTime } = formatInvoiceDates(withdrawal.createdAt);
+  const refId = withdrawal.refId || getFallbackInvoiceNo('WD', withdrawal.id);
+  const cleanRef = refId.replace(/^#/, '');
+  const statusUpper = (withdrawal.status || 'pending').toUpperCase();
+  const isTrainerSigner =
+    withdrawal.submittedByRole === 'trainer' || withdrawal.senderRole === 'trainer';
+  const signerName =
+    withdrawal.submittedByName || withdrawal.recipientName || withdrawal.senderName;
+  const signerLabel = isTrainerSigner ? 'Team Trainer' : 'Team Leader';
+
+  const sections: InvoiceSection[] = [
+    {
+      title: 'Account information',
+      rows: [
+        { label: 'Account holder', value: withdrawal.senderName || 'N/A' },
+        {
+          label: 'Account number',
+          value: withdrawal.senderNumber || withdrawal.whatsappNumber || 'N/A',
+          mono: true,
+        },
+        { label: 'Assigned member', value: withdrawal.recipientName || 'N/A' },
+        { label: 'Request type', value: 'Withdrawal' },
+      ],
+    },
+    {
+      title: 'Payment & transaction',
+      rows: [
+        { label: 'Payment method', value: withdrawal.paymentMethod || 'BKASH' },
+        ...(withdrawal.trxDigit
+          ? [{ label: 'Reference', value: withdrawal.trxDigit, mono: true }]
+          : []),
+        {
+          label: 'Amount requested',
+          value: formatBDT(withdrawal.amount),
+          mono: true,
+          emphasis: 'emerald',
+        },
+        ...(withdrawal.note ? [{ label: 'Note', value: withdrawal.note }] : []),
+        { label: 'Date and time', value: fullDateTime },
+      ],
+    },
+  ];
+
+  const handleDownload = async () => {
+    if (!receiptRef.current) return;
+    setDownloading(true);
+    try {
+      const dataUrl = await toPng(receiptRef.current, {
+        cacheBust: true,
+        pixelRatio: 2.5,
+        backgroundColor: '#ffffff',
+      });
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `Withdrawal_Invoice_${cleanRef}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setDownloadSuccess(true);
+      setTimeout(() => setDownloadSuccess(false), 3000);
+    } catch (err) {
+      console.error('Failed to capture withdrawal invoice:', err);
+      window.print();
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#09090b] flex flex-col overflow-y-auto">
+      <header className="sticky top-0 z-20 bg-[#09090b] border-b border-zinc-800 shrink-0">
+        <div className="max-w-3xl mx-auto w-full px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] px-2.5 py-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
+            >
+              <ArrowLeft size={16} />
+              <span className="hidden sm:inline">Back</span>
+            </button>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-zinc-400 truncate">Unity Earning</p>
+              <h2 className="text-sm sm:text-base font-bold text-white truncate">
+                Withdrawal Invoice
+              </h2>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[40px] min-w-[40px] p-2 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white rounded-xl transition-colors flex items-center justify-center"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-xl mx-auto px-3 sm:px-4 py-5 sm:py-8 flex flex-col justify-center gap-4">
+        <FormalInvoiceSheet
+          ref={receiptRef}
+          invoiceNumber={refId}
+          subtitle="Official withdrawal invoice"
+          badgeText="WITHDRAWAL"
+          statusText={statusUpper}
+          statusTone={resolveStatusTone(withdrawal.status)}
+          dateText={shortDate}
+          shortDateText={shortDate}
+          appLogoUrl={appLogoUrl}
+          signatureName={signerName}
+          signatureLabel={signerLabel}
+          sections={sections}
+          bottomSlot={
+            <div className="bg-[#F1F5F9] border border-[#CBD5E1] border-l-[3px] border-l-[#0F2B5B] rounded-lg px-3 py-2 flex items-center gap-2">
+              <Clock size={14} className="text-[#0F2B5B] shrink-0" />
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-[#334155] leading-snug">
+                <strong className="font-bold text-[#0F2B5B]">Withdraw confirm time: 10:30 PM</strong>
+                <span className="text-[#475569]"> — Withdrawals will be confirmed at 10:30 PM.</span>
+              </p>
+            </div>
+          }
+        />
+
+        {downloadSuccess && (
+          <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium py-2.5 px-3 rounded-xl text-center flex items-center justify-center gap-2">
+            <CheckCircle2 size={15} />
+            <span>Invoice downloaded successfully.</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[48px] py-2.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-zinc-200 font-medium text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5"
+          >
+            <X size={15} /> Close
+          </button>
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="min-h-[48px] py-2.5 bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
+            {downloading ? (
+              <>
+                <span className="w-4 h-4 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                <span>Exporting...</span>
+              </>
+            ) : (
+              <>
+                <Download size={15} /> Download PNG
+              </>
+            )}
+          </button>
+        </div>
+      </main>
+    </div>
+  );
+}
+

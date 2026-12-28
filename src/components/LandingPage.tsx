@@ -1,14 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
   Delete,
   Fingerprint,
   ShieldCheck,
-  TrendingUp,
   User as UserIcon,
 } from 'lucide-react';
 import { db, doc, getDoc } from '../lib/firebase';
+import { BRAND_WORDMARK_SRC } from '../constants';
 import {
   authenticateBiometric,
   getLocalCredentialsForMode,
@@ -16,6 +16,7 @@ import {
   removeLocalBiometricCredential,
 } from '../utils/biometrics';
 import { FormalVerificationOverlay } from './FormalLoader';
+import { playKeypadTone } from '../utils/sound';
 
 export function LandingPage({
   onEnter,
@@ -23,11 +24,10 @@ export function LandingPage({
   onAdminLogin,
   userPinConfig,
   stlPinConfig = '5678',
-  appLogoUrl,
 }: {
   onEnter: (memberId?: string) => void;
   onSTLLogin: () => void;
-  onAdminLogin: () => void;
+  onAdminLogin: (token?: string) => void;
   userPinConfig: string;
   stlPinConfig?: string;
   appLogoUrl?: string;
@@ -35,8 +35,10 @@ export function LandingPage({
   const [loginMode, setLoginMode] = useState<'user' | 'stl' | 'admin'>('user');
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [successSubtitle, setSuccessSubtitle] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [biometricLoading, setBiometricLoading] = useState(false);
   const [biometricMessage, setBiometricMessage] = useState<string | null>(null);
 
@@ -47,18 +49,62 @@ export function LandingPage({
       ? stlPinConfig?.length || 4
       : userPinConfig?.length || 4;
 
-  const triggerSuccess = (callback: () => void, subtitle?: string) => {
+  const modeTheme =
+    loginMode === 'stl'
+      ? {
+          topBorder: 'border-t-emerald-500',
+          tabActive: 'bg-emerald-600 text-white shadow-[0_2px_12px_rgba(16,185,129,0.32)]',
+          slotFilled: 'border-emerald-400/80 bg-emerald-500/15 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]',
+          slotCurrent: 'border-emerald-400/45 bg-[#0A0C10] shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)]',
+          dotFilled: 'bg-emerald-400',
+          cta: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_6px_20px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]',
+          title: 'STL Access PIN',
+          desc: `Enter your ${expectedLength}-digit STL passcode`,
+          ctaLabel: 'Sign In to STL',
+          successLabel: 'Opening STL Portal...',
+        }
+      : loginMode === 'admin'
+      ? {
+          topBorder: 'border-t-sky-500',
+          tabActive: 'bg-sky-600 text-white shadow-[0_2px_12px_rgba(2,132,199,0.35)]',
+          slotFilled: 'border-sky-400/80 bg-sky-500/15 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]',
+          slotCurrent: 'border-sky-400/45 bg-[#0A0C10] shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)]',
+          dotFilled: 'bg-sky-400',
+          cta: 'bg-sky-600 hover:bg-sky-500 text-white shadow-[0_6px_20px_rgba(2,132,199,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]',
+          title: 'Admin Console',
+          desc: 'Enter your 6-digit administrator passcode',
+          ctaLabel: 'Sign In to Admin',
+          successLabel: 'Opening Admin Console...',
+        }
+      : {
+          topBorder: 'border-t-indigo-500',
+          tabActive: 'bg-indigo-600 text-white shadow-[0_2px_12px_rgba(79,70,229,0.36)]',
+          slotFilled: 'border-indigo-400/80 bg-indigo-500/15 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]',
+          slotCurrent: 'border-indigo-400/45 bg-[#0A0C10] shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)]',
+          dotFilled: 'bg-indigo-300',
+          cta: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_6px_20px_rgba(79,70,229,0.3),inset_0_1px_0_rgba(255,255,255,0.16)]',
+          title: 'Member Access PIN',
+          desc: `Enter your ${expectedLength}-digit portal passcode`,
+          ctaLabel: 'Sign In to Portal',
+          successLabel: 'Opening User Portal...',
+        };
+
+  const triggerSuccess = useCallback((callback: () => void, subtitle?: string) => {
+    playKeypadTone('success');
     setIsSuccess(true);
     setError(false);
+    setErrorMessage(null);
     setBiometricMessage(null);
     setSuccessSubtitle(subtitle || '');
     setTimeout(() => {
       callback();
-    }, 750);
-  };
+    }, 880);
+  }, []);
 
-  const triggerError = () => {
+  const triggerError = useCallback((msg?: string) => {
+    playKeypadTone('error');
     setError(true);
+    setErrorMessage(msg || 'Incorrect passcode. Please try again.');
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       try {
         navigator.vibrate([40, 60, 40]);
@@ -69,64 +115,124 @@ export function LandingPage({
     setTimeout(() => {
       setPin('');
       setError(false);
-    }, 1000);
-  };
+    }, 950);
+  }, []);
 
-  const handleKeypadPress = (key: string) => {
-    if (isSuccess) return;
+  const verifyAdminPasscode = useCallback(
+    async (candidatePin: string) => {
+      if (submitting || isSuccess) return;
+      const cleanPin = candidatePin.replace(/\D/g, '');
+      if (cleanPin.length !== 6) {
+        triggerError('Enter your 6-digit administrator passcode.');
+        return;
+      }
 
-    if (key === 'del') {
-      setPin((prev) => prev.slice(0, -1));
+      setSubmitting(true);
       setError(false);
-    } else if (key === 'clear') {
-      setPin('');
-      setError(false);
-    } else if (pin.length < expectedLength) {
-      const newPin = pin + key;
-      setPin(newPin);
-      setError(false);
+      setErrorMessage(null);
+      try {
+        const res = await fetch('/api/auth/admin-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passcode: cleanPin }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          token?: string;
+          error?: string;
+        };
 
-      if (loginMode === 'admin') {
-        if (newPin === '212650') {
-          triggerSuccess(onAdminLogin);
-        } else if (newPin.length >= 6) {
-          triggerError();
+        if (!res.ok || !data.ok || !data.token) {
+          triggerError(data.error || 'Incorrect passcode. Please try again.');
+          return;
         }
-      } else if (loginMode === 'stl') {
-        if (newPin === stlPinConfig) {
-          triggerSuccess(onSTLLogin, 'Loading STL Portal...');
-        } else if (newPin.length >= expectedLength) {
-          triggerError();
-        }
-      } else {
-        if (newPin === userPinConfig) {
-          triggerSuccess(onEnter);
-        } else if (newPin.length >= expectedLength) {
-          triggerError();
+
+        triggerSuccess(() => onAdminLogin(data.token), 'Opening Admin Console...');
+      } catch {
+        triggerError('Unable to verify passcode right now. Please try again.');
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [isSuccess, onAdminLogin, submitting, triggerError, triggerSuccess]
+  );
+
+  const handleKeypadPress = useCallback(
+    (key: string) => {
+      if (isSuccess || submitting) return;
+
+      if (key === 'del') {
+        if (pin.length > 0) playKeypadTone('delete');
+        setPin((prev) => prev.slice(0, -1));
+        setError(false);
+        setErrorMessage(null);
+        return;
+      }
+      if (key === 'clear') {
+        if (pin.length > 0) playKeypadTone('clear');
+        setPin('');
+        setError(false);
+        setErrorMessage(null);
+        return;
+      }
+
+      if (pin.length < expectedLength) {
+        playKeypadTone('digit', key);
+        const newPin = pin + key;
+        setPin(newPin);
+        setError(false);
+        setErrorMessage(null);
+
+        if (loginMode === 'admin') {
+          if (newPin.length >= 6) {
+            void verifyAdminPasscode(newPin);
+          }
+        } else if (loginMode === 'stl') {
+          if (newPin === stlPinConfig) {
+            triggerSuccess(onSTLLogin, 'Opening STL Portal...');
+          } else if (newPin.length >= expectedLength) {
+            triggerError();
+          }
+        } else {
+          if (newPin === userPinConfig) {
+            triggerSuccess(onEnter, 'Opening User Portal...');
+          } else if (newPin.length >= expectedLength) {
+            triggerError();
+          }
         }
       }
-    }
-  };
+    },
+    [
+      expectedLength,
+      isSuccess,
+      loginMode,
+      onEnter,
+      onSTLLogin,
+      pin,
+      stlPinConfig,
+      submitting,
+      triggerError,
+      triggerSuccess,
+      userPinConfig,
+      verifyAdminPasscode,
+    ]
+  );
 
   const handleAuth = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSuccess) return;
+    if (isSuccess || submitting) return;
 
     if (loginMode === 'admin') {
-      if (pin === '212650') {
-        triggerSuccess(onAdminLogin);
-      } else {
-        triggerError();
-      }
+      void verifyAdminPasscode(pin);
     } else if (loginMode === 'stl') {
       if (pin === stlPinConfig) {
-        triggerSuccess(onSTLLogin, 'Loading STL Portal...');
+        triggerSuccess(onSTLLogin, 'Opening STL Portal...');
       } else {
         triggerError();
       }
     } else {
       if (pin === userPinConfig) {
-        triggerSuccess(onEnter);
+        triggerSuccess(onEnter, 'Opening User Portal...');
       } else {
         triggerError();
       }
@@ -135,7 +241,7 @@ export function LandingPage({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isSuccess) return;
+      if (isSuccess || submitting) return;
       if (e.key >= '0' && e.key <= '9') {
         handleKeypadPress(e.key);
       } else if (e.key === 'Backspace') {
@@ -143,23 +249,27 @@ export function LandingPage({
       } else if (e.key === 'Escape') {
         setPin('');
         setError(false);
+        setErrorMessage(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pin, loginMode, isSuccess, userPinConfig, stlPinConfig, expectedLength]);
+  }, [handleKeypadPress, isSuccess, submitting]);
 
   const switchMode = (mode: 'user' | 'stl' | 'admin') => {
-    if (isSuccess || biometricLoading) return;
+    if (isSuccess || biometricLoading || submitting) return;
+    if (mode !== loginMode) playKeypadTone('tab');
     setLoginMode(mode);
     setPin('');
     setError(false);
+    setErrorMessage(null);
     setBiometricMessage(null);
   };
 
   const handleFingerprintLogin = async () => {
     if (isSuccess || biometricLoading || loginMode === 'stl') return;
     setError(false);
+    setErrorMessage(null);
     setBiometricMessage(null);
     setBiometricLoading(true);
 
@@ -167,13 +277,19 @@ export function LandingPage({
       const matched = await authenticateBiometric(loginMode);
 
       if (loginMode === 'admin') {
+        const statusRes = await fetch('/api/auth/admin-status', { cache: 'no-store' });
+        const statusData = (await statusRes.json()) as { configured?: boolean };
+        if (!statusData.configured) {
+          setBiometricMessage('Admin login is locked until ADMIN_PASSCODE is configured.');
+          return;
+        }
         const snap = await getDoc(doc(db, 'settings', 'config'));
         if (snap.exists() && snap.data().adminFingerprintEnabled === false) {
           removeLocalBiometricCredential('admin');
           setBiometricMessage('Admin fingerprint lock was disabled. Enter passcode.');
           return;
         }
-        triggerSuccess(onAdminLogin, 'Biometric verified · Loading Admin Console...');
+        triggerSuccess(() => onAdminLogin(), 'Biometric verified · Opening Console...');
       } else {
         if (!matched.memberId) {
           setBiometricMessage('Member profile reference missing. Please enter PIN.');
@@ -188,7 +304,7 @@ export function LandingPage({
         const memberName = (memberSnap.data().name as string) || matched.memberName;
         triggerSuccess(
           () => onEnter(matched.memberId),
-          `Opening ${memberName}'s workspace...`
+          `Welcome back, ${memberName}`
         );
       }
     } catch (err: any) {
@@ -203,78 +319,118 @@ export function LandingPage({
   const biometricSupported = isBiometricSupported();
 
   return (
-    <div className="w-full max-w-[390px] mx-auto flex flex-col items-center justify-center select-none gap-3">
-      {/* Brand Header */}
-      <div className="text-center space-y-1.5">
-        <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] bg-[#111216] rounded-full mx-auto flex items-center justify-center border border-zinc-800 overflow-hidden p-1">
-          {appLogoUrl ? (
-            <img src={appLogoUrl} alt="Unity Earning" className="w-full h-full object-cover rounded-full" />
-          ) : (
-            <TrendingUp size={26} className="text-zinc-100" />
-          )}
+    <div className="w-full max-w-[388px] mx-auto flex flex-col items-center justify-center select-none gap-2.5 sm:gap-3">
+      {/* Lightweight Animated Wordmark Showcase (pure CSS transform/opacity, zero lag) */}
+      <div className="relative w-full flex flex-col items-center justify-center pt-1 pb-0.5 shrink-0">
+        {/* Soft breathing ambient aura echoing cyan-to-emerald logo colors */}
+        <div
+          className="pointer-events-none absolute -top-5 inset-x-3 h-28 rounded-full blur-2xl animate-brand-aura"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(6,182,212,0.18) 0%, rgba(16,185,129,0.12) 50%, rgba(0,0,0,0) 78%)',
+          }}
+          aria-hidden="true"
+        />
+
+        {/* Animated Top Scan Rail */}
+        <div className="relative w-full max-w-[270px] h-px bg-white/[0.08] overflow-hidden mb-1">
+          <span
+            className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-transparent via-cyan-300/90 to-emerald-400/90 animate-brand-scan"
+            aria-hidden="true"
+          />
         </div>
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-            UNITY EARNING
-          </h1>
-          <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-zinc-400">
-            SECURE ACCESS PORTAL
-          </p>
+
+        {/* Official Wordmark + Specular Sheen Sweep + Subtle Micro-Glitch Echo */}
+        <div className="relative w-[262px] sm:w-[292px] h-[66px] sm:h-[74px] mx-auto overflow-hidden flex items-center justify-center">
+          <img
+            src={BRAND_WORDMARK_SRC}
+            alt="Unity Earning E-Learning Platform"
+            className="w-full h-full object-cover object-center mix-blend-lighten select-none pointer-events-none"
+            draggable={false}
+          />
+
+          {/* Subtle clipped micro-glitch ghost slice (occasional, restrained, zero JS) */}
+          <img
+            src={BRAND_WORDMARK_SRC}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center mix-blend-lighten animate-brand-glitch opacity-0 select-none"
+            style={{ filter: 'hue-rotate(16deg) brightness(1.18)' }}
+            draggable={false}
+          />
+
+          {/* Smooth diagonal light sheen sweeping across metallic text */}
+          <span
+            className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-brand-sheen"
+            aria-hidden="true"
+          />
         </div>
+
+        {/* Lower Framing Hairline */}
+        <div className="relative w-full max-w-[220px] h-px bg-gradient-to-r from-transparent via-white/20 to-transparent mt-0.5" />
       </div>
 
-      {/* Formal Login Container */}
-      <div className="relative w-full bg-[#111216] rounded-2xl border border-zinc-800 p-4 sm:p-5 overflow-hidden flex flex-col gap-3.5">
-        {/* Formal Verification Overlay */}
+      {/* Main Deep Obsidian Black Login Card */}
+      <div
+        className={`relative w-full bg-[#090A0D] rounded-2xl border border-white/[0.08] border-t-[2.5px] transition-colors duration-200 shadow-[0_28px_72px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.06)] p-4 sm:p-5 overflow-hidden flex flex-col gap-3 sm:gap-3.5 ${modeTheme.topBorder}`}
+      >
         {isSuccess && (
           <FormalVerificationOverlay
-            title="Verification Successful"
-            subtitle={
-              successSubtitle ||
-              (loginMode === 'admin'
-                ? 'Loading Admin Workspace...'
-                : loginMode === 'stl'
-                ? 'Loading STL Portal...'
-                : 'Loading User Portal...')
-            }
+            variant="dark"
+            title="Login Successful"
+            subtitle={successSubtitle || modeTheme.successLabel}
           />
         )}
 
-        {/* Segmented Mode Switcher: User Portal | STL | Admin */}
-        <div className="grid grid-cols-3 p-1 bg-[#09090b] border border-zinc-800 rounded-xl gap-1">
+        {/* Mode Switcher Tabs (User / STL / Admin) */}
+        <div
+          className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center p-1 bg-[#030305] border border-white/[0.07] rounded-xl gap-1 shadow-[inset_0_1px_4px_rgba(0,0,0,0.8)]"
+          role="tablist"
+          aria-label="Select portal mode"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={loginMode === 'user'}
             onClick={() => switchMode('user')}
-            className={`min-h-[40px] px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+            className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-all duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${
               loginMode === 'user'
-                ? 'bg-zinc-100 text-zinc-950'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? modeTheme.tabActive
+                : 'text-zinc-500 hover:text-zinc-200'
             }`}
           >
             <UserIcon size={13} className="shrink-0" />
             <span>User</span>
           </button>
 
+          <span className="w-px h-5 bg-white/[0.12] shrink-0" aria-hidden="true" />
+
           <button
             type="button"
+            role="tab"
+            aria-selected={loginMode === 'stl'}
             onClick={() => switchMode('stl')}
-            className={`min-h-[40px] px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+            className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-all duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${
               loginMode === 'stl'
-                ? 'bg-emerald-600 text-white'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? modeTheme.tabActive
+                : 'text-zinc-500 hover:text-zinc-200'
             }`}
           >
             <ClipboardList size={13} className="shrink-0" />
             <span>STL</span>
           </button>
 
+          <span className="w-px h-5 bg-white/[0.12] shrink-0" aria-hidden="true" />
+
           <button
             type="button"
+            role="tab"
+            aria-selected={loginMode === 'admin'}
             onClick={() => switchMode('admin')}
-            className={`min-h-[40px] px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+            className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-all duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${
               loginMode === 'admin'
-                ? 'bg-indigo-600 text-white'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? modeTheme.tabActive
+                : 'text-zinc-500 hover:text-zinc-200'
             }`}
           >
             <ShieldCheck size={13} className="shrink-0" />
@@ -282,53 +438,47 @@ export function LandingPage({
           </button>
         </div>
 
-        {/* PIN Entry Form */}
-        <form onSubmit={handleAuth} className="flex flex-col gap-3">
+        {/* Unified Calculator-Style PIN Form for User, STL & Admin */}
+        <form onSubmit={handleAuth} className="flex flex-col gap-3.5">
           <div className="text-center">
-            <h2 className="text-sm font-semibold text-white">
-              {loginMode === 'admin'
-                ? 'Admin Passcode'
-                : loginMode === 'stl'
-                ? 'STL Access PIN'
-                : 'User Access PIN'}
+            <h2 className="text-[15px] font-semibold text-white tracking-tight">
+              {modeTheme.title}
             </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              {loginMode === 'admin'
-                ? 'Enter 6-digit administrator code'
-                : loginMode === 'stl'
-                ? `Enter ${expectedLength}-digit STL code`
-                : `Enter ${expectedLength}-digit access code`}
-            </p>
+            <p className="text-xs text-zinc-500 mt-0.5">{modeTheme.desc}</p>
           </div>
 
-          {/* PIN Indicator Slots */}
-          <div className="flex justify-center items-center gap-2 sm:gap-2.5 py-0.5">
+          {/* Crisp Recessed Black PIN Indicator Slots */}
+          <div
+            className={`flex justify-center items-center gap-2 py-0.5 ${
+              error ? 'animate-formal-shake' : ''
+            }`}
+          >
             {Array.from({ length: expectedLength }).map((_, idx) => {
               const isFilled = idx < pin.length;
               const isCurrent = idx === pin.length;
               return (
                 <div
                   key={idx}
-                  className={`w-10 h-11 sm:w-11 sm:h-12 rounded-xl flex items-center justify-center transition-colors duration-150 border ${
+                  className={`w-10 h-11 rounded-xl flex items-center justify-center transition-all duration-150 border-[1.5px] ${
                     isSuccess
-                      ? 'border-emerald-500 bg-emerald-500/10'
+                      ? 'border-emerald-400 bg-emerald-500/20'
                       : error
-                      ? 'border-rose-500 bg-rose-500/10'
+                      ? 'border-rose-500 bg-rose-500/15'
                       : isFilled
-                      ? 'border-indigo-500 bg-indigo-500/10'
+                      ? modeTheme.slotFilled
                       : isCurrent
-                      ? 'border-zinc-500 bg-[#181a20]'
-                      : 'border-zinc-800 bg-[#09090b]'
+                      ? modeTheme.slotCurrent
+                      : 'border-white/[0.09] bg-[#040406] shadow-[inset_0_1px_4px_rgba(0,0,0,0.8)]'
                   }`}
                 >
                   {isFilled && (
                     <span
-                      className={`w-2.5 h-2.5 rounded-full ${
+                      className={`w-2.5 h-2.5 rounded-full transition-transform duration-150 ${
                         isSuccess
                           ? 'bg-emerald-400'
                           : error
                           ? 'bg-rose-400'
-                          : 'bg-white'
+                          : modeTheme.dotFilled
                       }`}
                     />
                   )}
@@ -337,38 +487,36 @@ export function LandingPage({
             })}
           </div>
 
-          {/* Status Message */}
-          <div className="min-h-4 flex items-center justify-center text-center px-1">
-            {error ? (
-              <p className="text-rose-400 text-xs font-medium">
-                Incorrect passcode. Please try again.
-              </p>
+          {/* Feedback Line */}
+          <div className="min-h-[18px] flex items-center justify-center text-center px-1">
+            {error && errorMessage ? (
+              <p className="text-rose-400 text-xs font-medium leading-tight">{errorMessage}</p>
             ) : biometricMessage ? (
-              <p className="text-amber-300 text-[11px] font-medium leading-tight">
+              <p className="text-amber-300 text-xs font-medium leading-tight">
                 {biometricMessage}
               </p>
+            ) : submitting ? (
+              <p className="text-zinc-300 text-xs font-medium">Verifying passcode...</p>
             ) : isSuccess ? (
-              <p className="text-emerald-400 text-xs font-medium">
-                Access granted. Redirecting...
-              </p>
+              <p className="text-emerald-400 text-xs font-semibold">Access granted.</p>
             ) : (
-              <p className="text-zinc-500 text-xs">
+              <p className="text-zinc-500 text-[11.5px]">
                 {hasLocalPasskey
-                  ? 'Enter PIN or tap Fingerprint to sign in'
-                  : 'Use keypad or keyboard to enter PIN'}
+                  ? 'Enter PIN or tap Fingerprint to continue'
+                  : 'Use the keypad or your keyboard'}
               </p>
             )}
           </div>
 
-          {/* Tactile Keypad */}
+          {/* Tactile Onyx Calculator-Style Numeric Keypad with Layered Shadows */}
           <div className="grid grid-cols-3 gap-2">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
               <button
                 key={num}
                 type="button"
-                disabled={isSuccess}
+                disabled={isSuccess || submitting}
                 onClick={() => handleKeypadPress(num.toString())}
-                className="h-11 sm:h-12 bg-[#181a20] hover:bg-[#22252e] active:bg-zinc-700 disabled:opacity-50 border border-zinc-800 rounded-xl font-mono tabular-nums font-semibold text-xl text-white transition-colors flex items-center justify-center"
+                className="h-[46px] sm:h-[50px] bg-[#12141A] hover:bg-[#191C24] active:bg-[#0D0F14] active:translate-y-[1.5px] active:shadow-[0_1px_3px_rgba(0,0,0,0.85),inset_0_1px_3px_rgba(0,0,0,0.75)] disabled:opacity-40 border border-white/[0.08] shadow-[0_6px_14px_rgba(0,0,0,0.65),0_2px_0_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl font-mono tabular-nums font-semibold text-lg text-white transition-all duration-100 flex items-center justify-center"
               >
                 {num}
               </button>
@@ -376,79 +524,77 @@ export function LandingPage({
 
             <button
               type="button"
-              disabled={isSuccess || pin.length === 0}
+              disabled={isSuccess || submitting || pin.length === 0}
               onClick={() => handleKeypadPress('clear')}
-              className="h-11 sm:h-12 bg-[#09090b] hover:bg-[#181a20] disabled:opacity-35 border border-zinc-800 rounded-xl font-semibold text-xs tracking-wider text-zinc-400 hover:text-white transition-colors flex items-center justify-center uppercase"
+              className="h-[46px] sm:h-[50px] bg-[#0B0C10] hover:bg-[#12141A] active:translate-y-[1.5px] active:shadow-[0_1px_3px_rgba(0,0,0,0.8)] disabled:opacity-30 border border-white/[0.07] shadow-[0_5px_12px_rgba(0,0,0,0.58),0_2px_0_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.04)] rounded-xl font-semibold text-xs text-zinc-400 hover:text-white transition-all duration-100 flex items-center justify-center"
             >
               Clear
             </button>
 
             <button
               type="button"
-              disabled={isSuccess}
+              disabled={isSuccess || submitting}
               onClick={() => handleKeypadPress('0')}
-              className="h-11 sm:h-12 bg-[#181a20] hover:bg-[#22252e] active:bg-zinc-700 disabled:opacity-50 border border-zinc-800 rounded-xl font-mono tabular-nums font-semibold text-xl text-white transition-colors flex items-center justify-center"
+              className="h-[46px] sm:h-[50px] bg-[#12141A] hover:bg-[#191C24] active:bg-[#0D0F14] active:translate-y-[1.5px] active:shadow-[0_1px_3px_rgba(0,0,0,0.85),inset_0_1px_3px_rgba(0,0,0,0.75)] disabled:opacity-40 border border-white/[0.08] shadow-[0_6px_14px_rgba(0,0,0,0.65),0_2px_0_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl font-mono tabular-nums font-semibold text-lg text-white transition-all duration-100 flex items-center justify-center"
             >
               0
             </button>
 
             <button
               type="button"
-              disabled={isSuccess || pin.length === 0}
+              disabled={isSuccess || submitting || pin.length === 0}
               onClick={() => handleKeypadPress('del')}
-              className="h-11 sm:h-12 bg-[#09090b] hover:bg-[#181a20] disabled:opacity-35 border border-zinc-800 rounded-xl text-rose-400 hover:text-rose-300 transition-colors flex items-center justify-center"
+              className="h-[46px] sm:h-[50px] bg-[#120C0F] hover:bg-rose-500/15 active:translate-y-[1.5px] active:shadow-[0_1px_3px_rgba(0,0,0,0.8)] disabled:opacity-30 border border-rose-500/20 shadow-[0_5px_12px_rgba(0,0,0,0.58),0_2px_0_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.04)] rounded-xl text-rose-400 hover:text-rose-300 transition-all duration-100 flex items-center justify-center"
               aria-label="Backspace"
             >
-              <Delete size={19} />
+              <Delete size={18} />
             </button>
           </div>
 
-          {/* Action / Submit Row + Fingerprint Quick Access */}
-          <div className="flex items-center gap-2">
+          {/* Primary Sign-In Action & Refined Biometric Button */}
+          <div className="flex items-center gap-2.5 pt-0.5">
             <button
               type="submit"
-              disabled={!pin || isSuccess}
-              className={`flex-1 min-h-[44px] h-11 sm:h-12 rounded-xl font-semibold text-xs uppercase tracking-wider transition-colors flex justify-center items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed ${
-                loginMode === 'admin'
-                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                  : loginMode === 'stl'
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : 'bg-white hover:bg-zinc-200 text-zinc-950'
-              }`}
+              disabled={!pin || isSuccess || submitting}
+              className={`flex-1 h-11 sm:h-12 rounded-xl font-semibold text-xs tracking-wide transition-all duration-150 flex justify-center items-center gap-2 disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap ${modeTheme.cta}`}
             >
-              <CheckCircle2 size={16} />
-              <span>
-                {loginMode === 'admin'
-                  ? 'Sign In as Admin'
-                  : loginMode === 'stl'
-                  ? 'Sign In to STL'
-                  : 'Sign In to Portal'}
-              </span>
+              {submitting ? (
+                <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+              ) : (
+                <CheckCircle2 size={15} />
+              )}
+              <span>{modeTheme.ctaLabel}</span>
             </button>
 
             {biometricSupported && loginMode !== 'stl' && (
               <button
                 type="button"
                 onClick={handleFingerprintLogin}
-                disabled={isSuccess || biometricLoading}
+                disabled={isSuccess || biometricLoading || submitting}
                 title={
                   hasLocalPasskey
                     ? loginMode === 'admin'
                       ? 'Unlock Admin Console with Fingerprint'
-                      : 'Sign In directly to your Member ID with Fingerprint'
-                    : 'Fingerprint Setup Info'
+                      : 'Sign in directly with Fingerprint'
+                    : 'Fingerprint Login'
                 }
                 aria-label="Sign in with Fingerprint"
-                className={`w-12 min-h-[44px] h-11 sm:h-12 rounded-xl border transition-colors flex items-center justify-center shrink-0 disabled:opacity-50 ${
+                className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl border transition-all duration-150 flex items-center justify-center shrink-0 disabled:opacity-40 active:translate-y-[1px] ${
                   hasLocalPasskey
-                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-400'
-                    : 'bg-[#181a20] hover:bg-[#22252e] border-zinc-800 text-zinc-300'
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/50 text-emerald-300 shadow-[0_6px_18px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(255,255,255,0.1)]'
+                    : 'bg-[#12141A] hover:bg-[#191C24] border-white/[0.1] text-zinc-200 hover:text-white shadow-[0_6px_14px_rgba(0,0,0,0.65),0_2px_0_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.08)]'
                 }`}
               >
+                {hasLocalPasskey && !biometricLoading && (
+                  <span
+                    className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
+                    aria-hidden="true"
+                  />
+                )}
                 {biometricLoading ? (
                   <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                 ) : (
-                  <Fingerprint size={21} />
+                  <Fingerprint size={21} strokeWidth={1.9} />
                 )}
               </button>
             )}

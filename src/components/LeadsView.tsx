@@ -430,10 +430,10 @@ export function LeadsView({
                 setClearFeedback(null);
                 setConfirmClearMode('all');
               }}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-600 text-rose-400 hover:text-white border border-rose-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold transition-colors flex items-center gap-1.5"
+              className="min-h-[38px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Trash2 size={13} />
-              <span>Clear All</span>
+              <span>Clear All Data</span>
             </button>
           </div>
         )}

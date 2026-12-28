@@ -62,6 +62,8 @@ export interface RequestData {
   expiresAt?: any;
   bookingSequence?: number;
   submittedByUid?: string;
+  submittedByName?: string;
+  submittedByRole?: 'leader' | 'trainer' | string;
   counselorLeader?: string;
   images?: string[];
 }
@@ -89,3 +91,18 @@ export interface FakeInvoice2Data {
   date: string;
 }
 
+export interface MeetingTimeInvoiceRecord {
+  id: string;
+  invoiceNumber: string;
+  fullName: string;
+  phoneNumber: string;
+  idCode: string;
+  meetingCode: string;
+  seatCode: string;
+  counsellorName: string;
+  meetingTime: string;
+  memberId: string;
+  memberName: string;
+  memberRole: 'leader' | 'trainer';
+  createdAt?: any;
+}

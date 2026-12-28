@@ -1,8 +1,306 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // --- Shared Validation Helpers ---
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalHttpUrl(data, field, maxLen) {
+      return !(field in data)
+        || (data[field] is string
+            && data[field].size() <= maxLen
+            && (data[field] == '' || data[field].matches('^https?://.+')));
+    }
+
+    function isOptionalNullableTimestamp(data, field) {
+      return !(field in data) || data[field] == null || data[field] is timestamp;
+    }
+
+    function isValidMeeting(value) {
+      return value in ['Meeting 1', 'Meeting 2', 'Meeting 3', 'Meeting 4', 'Meeting 5'];
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role in ['admin', 'leader', 'trainer']
+        && isOptionalString(data, 'name', 120)
+        && isOptionalNullableTimestamp(data, 'createdAt');
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['name', 'role'])
+        && data.keys().hasOnly([
+          'name',
+          'role',
+          'pin',
+          'number',
+          'avatar',
+          'gender',
+          'fingerprintEnabled',
+          'fingerprintCredentialId',
+          'fingerprintDevice',
+          'fingerprintSetupAt',
+          'defaultMeeting',
+          'createdAt',
+          'updatedAt',
+          'addedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.role in ['leader', 'trainer']
+        && isOptionalString(data, 'pin', 20)
+        && isOptionalString(data, 'number', 30)
+        && isOptionalString(data, 'avatar', 200000)
+        && (!( 'gender' in data) || data.gender in ['male', 'female'])
+        && (!('fingerprintEnabled' in data) || data.fingerprintEnabled is bool)
+        && isOptionalString(data, 'fingerprintCredentialId', 512)
+        && isOptionalString(data, 'fingerprintDevice', 120)
+        && isOptionalNullableTimestamp(data, 'fingerprintSetupAt')
+        && (!('defaultMeeting' in data) || isValidMeeting(data.defaultMeeting))
+        && isOptionalNullableTimestamp(data, 'createdAt')
+        && isOptionalNullableTimestamp(data, 'updatedAt')
+        && isOptionalNullableTimestamp(data, 'addedAt');
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['leadName', 'meeting', 'dateKey', 'senderId', 'senderName', 'senderRole'])
+        && data.keys().hasOnly([
+          'leadName',
+          'meeting',
+          'dateKey',
+          'senderId',
+          'senderName',
+          'senderRole',
+          'batchOrder',
+          'createdAt'
+        ])
+        && data.leadName is string && data.leadName.size() >= 1 && data.leadName.size() <= 120
+        && isValidMeeting(data.meeting)
+        && data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.senderRole in ['leader', 'trainer']
+        && (!('batchOrder' in data) || data.batchOrder is number)
+        && isOptionalNullableTimestamp(data, 'createdAt');
+    }
+
+    function isValidRequest(data) {
+      return data.keys().hasAll(['senderName', 'recipientName', 'amount', 'status'])
+        && data.keys().hasOnly([
+          'refId',
+          'type',
+          'senderId',
+          'senderName',
+          'senderNumber',
+          'senderRole',
+          'recipientName',
+          'recipientNumber',
+          'amount',
+          'trxDigit',
+          'whatsappNumber',
+          'paymentMethod',
+          'note',
+          'studentId',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'expiresAt',
+          'bookingSequence',
+          'submittedByUid',
+          'submittedByName',
+          'submittedByRole',
+          'counselorLeader',
+          'images'
+        ])
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && data.status in ['pending', 'accepted', 'confirmed', 'rejected', 'expired']
+        && (!('type' in data) || data.type in ['withdraw', 'seat_booking', 'sure_shot'])
+        && isOptionalString(data, 'refId', 40)
+        && isOptionalString(data, 'senderId', 128)
+        && isOptionalString(data, 'senderNumber', 40)
+        && isOptionalString(data, 'senderRole', 40)
+        && isOptionalString(data, 'recipientNumber', 40)
+        && isOptionalString(data, 'trxDigit', 80)
+        && isOptionalString(data, 'whatsappNumber', 40)
+        && (!('paymentMethod' in data) || data.paymentMethod in ['BKASH', 'NAGAD', 'ROCKET', 'CASH'])
+        && isOptionalString(data, 'note', 500)
+        && isOptionalString(data, 'studentId', 60)
+        && isOptionalNullableTimestamp(data, 'createdAt')
+        && isOptionalNullableTimestamp(data, 'updatedAt')
+        && isOptionalNullableTimestamp(data, 'expiresAt')
+        && (!('bookingSequence' in data) || (data.bookingSequence is number && data.bookingSequence >= 0 && data.bookingSequence <= 1000000))
+        && isOptionalString(data, 'submittedByUid', 128)
+        && isOptionalString(data, 'submittedByName', 120)
+        && (!('submittedByRole' in data) || data.submittedByRole in ['leader', 'trainer'])
+        && isOptionalString(data, 'counselorLeader', 120)
+        && (!('images' in data) || (data.images is list && data.images.size() <= 10));
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasOnly([
+          'userPin',
+          'stlPin',
+          'logoUrl',
+          'leadSubmissionEnabled',
+          'downloadRedDot',
+          'appDownloads',
+          'adminFingerprintEnabled',
+          'adminFingerprintCredentialId',
+          'adminFingerprintDevice',
+          'adminFingerprintSetupAt',
+          'paymentCheckerUrl',
+          'meetingTimeInvoiceUrl',
+          'premiumWorkUrl',
+          'rulesUrl',
+          'logoMakerUrl',
+          'offerPortfolioUrl',
+          'subAdminApplyUrl',
+          'refundRequestUrl'
+        ])
+        && isOptionalString(data, 'userPin', 20)
+        && (!('stlPin' in data) || (data.stlPin is string && data.stlPin.matches('^\\d{4}$')))
+        && isOptionalString(data, 'logoUrl', 1048576)
+        && (!('leadSubmissionEnabled' in data) || data.leadSubmissionEnabled is bool)
+        && (!('downloadRedDot' in data) || data.downloadRedDot is bool)
+        && (!('appDownloads' in data) || (data.appDownloads is list && data.appDownloads.size() <= 20))
+        && (!('adminFingerprintEnabled' in data) || data.adminFingerprintEnabled is bool)
+        && isOptionalString(data, 'adminFingerprintCredentialId', 512)
+        && isOptionalString(data, 'adminFingerprintDevice', 120)
+        && isOptionalNullableTimestamp(data, 'adminFingerprintSetupAt')
+        && isOptionalHttpUrl(data, 'paymentCheckerUrl', 500)
+        && isOptionalHttpUrl(data, 'meetingTimeInvoiceUrl', 500)
+        && isOptionalHttpUrl(data, 'premiumWorkUrl', 500)
+        && isOptionalHttpUrl(data, 'rulesUrl', 500)
+        && isOptionalHttpUrl(data, 'logoMakerUrl', 500)
+        && isOptionalHttpUrl(data, 'offerPortfolioUrl', 500)
+        && isOptionalHttpUrl(data, 'subAdminApplyUrl', 500)
+        && isOptionalHttpUrl(data, 'refundRequestUrl', 500);
+    }
+
+    function isValidMeetingTimeInvoice(data) {
+      return data.keys().hasAll([
+          'invoiceNumber',
+          'fullName',
+          'phoneNumber',
+          'idCode',
+          'meetingCode',
+          'seatCode',
+          'counsellorName',
+          'meetingTime',
+          'memberId',
+          'memberName',
+          'memberRole'
+        ])
+        && data.keys().hasOnly([
+          'invoiceNumber',
+          'fullName',
+          'phoneNumber',
+          'idCode',
+          'meetingCode',
+          'seatCode',
+          'counsellorName',
+          'meetingTime',
+          'memberId',
+          'memberName',
+          'memberRole',
+          'createdAt'
+        ])
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.phoneNumber is string && data.phoneNumber.size() >= 1 && data.phoneNumber.size() <= 40
+        && data.idCode is string && data.idCode.size() >= 1 && data.idCode.size() <= 40
+        && data.meetingCode is string && data.meetingCode.size() >= 1 && data.meetingCode.size() <= 40
+        && data.seatCode is string && data.seatCode.size() >= 1 && data.seatCode.size() <= 40
+        && data.counsellorName is string && data.counsellorName.size() >= 1 && data.counsellorName.size() <= 120
+        && data.meetingTime is string && data.meetingTime.size() >= 1 && data.meetingTime.size() <= 40
+        && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120
+        && data.memberRole in ['leader', 'trainer']
+        && isOptionalNullableTimestamp(data, 'createdAt');
+    }
+
+    // --- Collection Rules ---
+
+    // Connectivity probe only (read-only)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Authenticated user profiles: strictly scoped to own UID, no self-elevation to admin
+    match /users/{userId} {
+      allow get: if isValidId(userId) && request.auth != null && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.role != 'admin'
+        && isValidUser(request.resource.data);
+      allow update: if isValidId(userId)
+        && request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && isValidUser(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Portal collections use PIN-based login without Firebase Auth;
+    // enforce strict schema, key allowlists, enum, type, and size validation on every write.
+    match /teamMembers/{memberId} {
+      allow list: if true;
+      allow get: if isValidId(memberId);
+      allow create: if isValidId(memberId) && isValidTeamMember(request.resource.data);
+      allow update: if isValidId(memberId) && isValidTeamMember(request.resource.data);
+      allow delete: if isValidId(memberId);
+    }
+
+    match /leads/{leadId} {
+      allow list: if true;
+      allow get: if isValidId(leadId);
+      allow create: if isValidId(leadId) && isValidLead(request.resource.data);
+      allow update: if isValidId(leadId) && isValidLead(request.resource.data);
+      allow delete: if isValidId(leadId);
+    }
+
+    match /requests/{requestId} {
+      allow list: if true;
+      allow get: if isValidId(requestId);
+      allow create: if isValidId(requestId) && isValidRequest(request.resource.data);
+      allow update: if isValidId(requestId) && isValidRequest(request.resource.data);
+      allow delete: if isValidId(requestId);
+    }
+
+    match /meetingTimeInvoices/{invoiceId} {
+      allow list: if true;
+      allow get: if isValidId(invoiceId);
+      allow create: if isValidId(invoiceId) && isValidMeetingTimeInvoice(request.resource.data);
+      allow update: if isValidId(invoiceId) && isValidMeetingTimeInvoice(request.resource.data);
+      allow delete: if isValidId(invoiceId);
+    }
+
+    match /settings/{configId} {
+      allow list: if false;
+      allow get: if configId == 'config';
+      allow create, update: if configId == 'config' && isValidSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Default deny catch-all
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

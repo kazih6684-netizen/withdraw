@@ -1,6 +1,9 @@
 /**
  * Formal English UI labels & restrained enterprise badge palettes
  */
+export const BRAND_WORDMARK_SRC =
+  "/assets/aistudio/WhatsApp_Image_2026-12-28_at_9.32.05_PM_95972db7.jpeg";
+
 export const TRANSLATIONS = {
   TITLE: "Unity Earning",
   SUBTITLE: "Enterprise Request Portal",
@@ -21,7 +24,6 @@ export const TRANSLATIONS = {
   DASHBOARD: "Dashboard",
   ADD_MEMBER: "Add Member",
   LOGOUT: "Sign Out",
-  NOTIFICATIONS: "Notifications",
   DELETE: "Delete",
   SEARCH: "Search by member name...",
   FILTER_ALL: "All",

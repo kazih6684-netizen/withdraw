@@ -3,6 +3,7 @@
 @theme {
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-signature: 'Kristi', 'Segoe Script', 'Bradley Hand', cursive;
 }
 
 :root {
@@ -18,6 +19,22 @@ body {
   font-family: var(--font-sans);
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+button, a, input, select, textarea {
+  outline-offset: 2px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgb(99 102 241 / 0.65);
 }
 
 .tabular-nums {
@@ -89,26 +106,178 @@ body {
   }
 }
 
+@keyframes formalRipple {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.86);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.58);
+  }
+}
+
+@keyframes formalPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes formalShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-6px);
+  }
+  40%, 80% {
+    transform: translateX(6px);
+  }
+}
+
 .animate-formal-circle {
   stroke-dasharray: 164;
   stroke-dashoffset: 164;
-  animation: formalCircleDraw 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: formalCircleDraw 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-formal-check {
   stroke-dasharray: 36;
   stroke-dashoffset: 36;
-  animation: formalCheckDraw 280ms cubic-bezier(0.16, 1, 0.3, 1) 160ms forwards;
+  animation: formalCheckDraw 300ms cubic-bezier(0.16, 1, 0.3, 1) 180ms forwards;
 }
 
 .animate-formal-progress {
   transform-origin: left center;
   transform: scaleX(0);
-  animation: formalProgressFill 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: formalProgressFill 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-formal-spin {
   animation: formalSpin 850ms linear infinite;
+}
+
+.animate-formal-ripple {
+  animation: formalRipple 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-formal-pop {
+  animation: formalPop 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-formal-shake {
+  animation: formalShake 340ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes brandSheen {
+  0%, 58% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  64% {
+    opacity: 0.7;
+  }
+  82% {
+    opacity: 0.35;
+  }
+  88%, 100% {
+    transform: translateX(160%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes brandGlitch {
+  0%, 88%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  90% {
+    opacity: 0.72;
+    transform: translate3d(-4px, 0, 0);
+    clip-path: inset(18% 0 56% 0);
+  }
+  92% {
+    opacity: 0.65;
+    transform: translate3d(4px, 0, 0);
+    clip-path: inset(52% 0 18% 0);
+  }
+  94% {
+    opacity: 0.45;
+    transform: translate3d(-2px, 0, 0);
+    clip-path: inset(30% 0 40% 0);
+  }
+  96% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes brandAura {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes brandScanRail {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  20%, 80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(260%);
+    opacity: 0;
+  }
+}
+
+.animate-brand-sheen {
+  animation: brandSheen 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-brand-glitch {
+  animation: brandGlitch 5.2s steps(1, end) infinite;
+}
+
+.animate-brand-aura {
+  animation: brandAura 5.6s ease-in-out infinite;
+}
+
+.animate-brand-scan {
+  animation: brandScanRail 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes brandGlassSweep {
+  0%, 38% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  52% {
+    opacity: 0.72;
+  }
+  68%, 100% {
+    transform: translateX(280%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.animate-brand-glass {
+  animation: brandGlassSweep 4.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -116,9 +285,23 @@ body {
   .animate-formal-circle,
   .animate-formal-check,
   .animate-formal-progress,
-  .animate-formal-spin {
+  .animate-formal-spin,
+  .animate-formal-ripple,
+  .animate-formal-pop,
+  .animate-formal-shake,
+  .animate-brand-sheen,
+  .animate-brand-glitch,
+  .animate-brand-aura,
+  .animate-brand-scan,
+  .animate-brand-glass {
     animation: none;
     stroke-dashoffset: 0;
     transform: none;
+  }
+  .animate-brand-sheen,
+  .animate-brand-glitch,
+  .animate-brand-scan,
+  .animate-brand-glass {
+    opacity: 0;
   }
 }

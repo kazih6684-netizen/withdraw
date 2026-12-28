@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, ShieldCheck, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
+import { QRCodeSVG as RealQRCodeSVG } from 'qrcode.react';
 import { getTimestampMs } from '../utils/helpers';
 
 export const StatusBadge: React.FC<{ status: string; onLight?: boolean }> = ({
@@ -352,45 +353,26 @@ export function BarcodeSVG({ value, dark = true }: { value: string; dark?: boole
 }
 
 export function QRCodeSVG({
+  value = 'https://unityearning.com/verify',
   color = '#0f172a',
   bgColor = '#ffffff',
   size = 64,
 }: {
+  value?: string;
   color?: string;
   bgColor?: string;
   size?: number;
 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="shrink-0">
-      <rect width="64" height="64" rx="8" fill={bgColor} stroke={color} strokeOpacity="0.25" strokeWidth="1.2" />
-      <rect x="7" y="7" width="16" height="16" rx="2" stroke={color} strokeWidth="2" fill="none" />
-      <rect x="11" y="11" width="8" height="8" rx="1" fill={color} />
-      <rect x="41" y="7" width="16" height="16" rx="2" stroke={color} strokeWidth="2" fill="none" />
-      <rect x="45" y="11" width="8" height="8" rx="1" fill={color} />
-      <rect x="7" y="41" width="16" height="16" rx="2" stroke={color} strokeWidth="2" fill="none" />
-      <rect x="11" y="45" width="8" height="8" rx="1" fill={color} />
-      <rect x="27" y="9" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="33" y="9" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="27" y="15" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="33" y="18" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="9" y="27" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="15" y="31" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="21" y="27" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="27" y="27" width="4" height="4" rx="1" fill={color} />
-      <rect x="35" y="27" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="43" y="27" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="51" y="27" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="27" y="35" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="33" y="35" width="4" height="4" rx="1" fill={color} />
-      <rect x="41" y="35" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="49" y="35" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="27" y="43" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="33" y="47" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="41" y="43" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="47" y="47" width="3" height="3" fill={color} fillOpacity="0.85" />
-      <rect x="43" y="51" width="4" height="4" rx="1" fill={color} />
-      <rect x="51" y="43" width="3" height="3" fill={color} fillOpacity="0.85" />
-    </svg>
+    <RealQRCodeSVG
+      value={value}
+      size={size}
+      bgColor={bgColor}
+      fgColor={color}
+      level="M"
+      marginSize={1}
+      className="shrink-0 block"
+    />
   );
 }
 

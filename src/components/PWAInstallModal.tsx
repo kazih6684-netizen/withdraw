@@ -4,10 +4,7 @@ import {
   Download,
   MoreVertical,
   Share,
-  ShieldCheck,
-  Smartphone,
   X,
-  Zap,
 } from 'lucide-react';
 import { BrowserInstallPlatform, useOnlineStatus } from '../hooks/usePWAInstall';
 
@@ -64,27 +61,26 @@ export const PWAInstallModal: React.FC<{
   const renderManualSteps = () => {
     if (pwa.browserPlatform === 'ios') {
       return (
-        <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4 space-y-3 text-left">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-            <Share size={14} className="text-indigo-400 shrink-0" />
-            <span>iOS Safari Installation Guide</span>
+        <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3.5 space-y-2.5 text-left">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#0F2B5B]">
+            <Share size={14} className="shrink-0" />
+            <span>Add from Safari</span>
           </div>
-          <ol className="space-y-2.5 text-xs text-zinc-400 leading-relaxed">
-            <li className="flex items-start gap-2.5">
-              <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+          <ol className="space-y-2 text-xs text-slate-600 leading-snug">
+            <li className="flex items-center gap-2.5">
+              <span className="w-5 h-5 rounded-md bg-[#0F2B5B] text-white font-semibold text-[11px] flex items-center justify-center shrink-0">
                 1
               </span>
               <span>
-                Tap the <strong className="text-zinc-100">Share</strong> icon in the browser toolbar.
+                Tap <strong className="text-slate-900">Share</strong> in Safari.
               </span>
             </li>
-            <li className="flex items-start gap-2.5">
-              <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+            <li className="flex items-center gap-2.5">
+              <span className="w-5 h-5 rounded-md bg-[#0F2B5B] text-white font-semibold text-[11px] flex items-center justify-center shrink-0">
                 2
               </span>
               <span>
-                Scroll down, select <strong className="text-zinc-100">Add to Home Screen</strong>, and tap{' '}
-                <strong className="text-zinc-100">Add</strong>.
+                Choose <strong className="text-slate-900">Add to Home Screen</strong>.
               </span>
             </li>
           </ol>
@@ -93,27 +89,27 @@ export const PWAInstallModal: React.FC<{
     }
 
     return (
-      <div className="bg-[#09090b] border border-zinc-800 rounded-xl p-4 space-y-3 text-left">
-        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-          <MoreVertical size={14} className="text-indigo-400 shrink-0" />
-          <span>Browser Installation Guide</span>
+      <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3.5 space-y-2.5 text-left">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#0F2B5B]">
+          <MoreVertical size={14} className="shrink-0" />
+          <span>Install from Browser</span>
         </div>
-        <ol className="space-y-2.5 text-xs text-zinc-400 leading-relaxed">
-          <li className="flex items-start gap-2.5">
-            <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+        <ol className="space-y-2 text-xs text-slate-600 leading-snug">
+          <li className="flex items-center gap-2.5">
+            <span className="w-5 h-5 rounded-md bg-[#0F2B5B] text-white font-semibold text-[11px] flex items-center justify-center shrink-0">
               1
             </span>
             <span>
-              Open your browser menu (<MoreVertical size={12} className="inline text-zinc-200" />) in the top corner.
+              Tap the menu (<MoreVertical size={12} className="inline text-slate-900" />) at the top corner.
             </span>
           </li>
-          <li className="flex items-start gap-2.5">
-            <span className="w-5 h-5 rounded-md bg-zinc-800 text-zinc-200 font-mono font-semibold text-[11px] flex items-center justify-center shrink-0">
+          <li className="flex items-center gap-2.5">
+            <span className="w-5 h-5 rounded-md bg-[#0F2B5B] text-white font-semibold text-[11px] flex items-center justify-center shrink-0">
               2
             </span>
             <span>
-              Select <strong className="text-zinc-100">Install App</strong> or{' '}
-              <strong className="text-zinc-100">Add to Home Screen</strong> to install on your device.
+              Select <strong className="text-slate-900">Install App</strong> or{' '}
+              <strong className="text-slate-900">Add to Home Screen</strong>.
             </span>
           </li>
         </ol>
@@ -125,61 +121,43 @@ export const PWAInstallModal: React.FC<{
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 overflow-y-auto">
       <div
         onClick={onSkip}
-        className="fixed inset-0 bg-black/80"
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
         aria-hidden="true"
       />
 
-      <div className="relative w-full max-w-sm bg-[#111216] border border-zinc-800 rounded-2xl p-6 z-10 my-auto animate-modal-in">
+      <div className="relative w-full max-w-[340px] bg-white border border-slate-200 border-t-[3.5px] border-t-[#0F2B5B] rounded-2xl shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-6 z-10 my-auto animate-modal-in">
         <button
           type="button"
           onClick={onSkip}
-          className="absolute top-4 right-4 p-2 rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/70 transition-colors"
-          aria-label="Skip installation"
+          className="absolute top-3.5 right-3.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+          aria-label="Close"
         >
-          <X size={18} />
+          <X size={17} />
         </button>
 
-        <div className="flex flex-col items-center text-center pt-1">
-          <div className="w-16 h-16 rounded-full border border-zinc-700 bg-[#09090b] p-1 overflow-hidden">
+        <div className="flex flex-col items-center text-center">
+          <div className="w-14 h-14 rounded-2xl bg-slate-50 border border-slate-200 p-1.5 shadow-xs overflow-hidden">
             <img
               src={appLogoUrl || '/pwa-192x192.png'}
               alt="Unity Earning"
-              className="w-full h-full object-cover rounded-full"
+              className="w-full h-full object-cover rounded-xl"
             />
           </div>
 
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-indigo-400 mt-4">
-            Desktop & Mobile App
-          </p>
-          <h3 className="text-lg font-bold text-white mt-1">
+          <h3 className="text-[17px] font-bold text-[#0F2B5B] tracking-tight mt-3.5">
             Install Unity Earning
           </h3>
-          <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-            Install the application to your home screen for instant launch, full-screen access, and smoother performance.
+          <p className="text-[13px] text-slate-600 mt-1.5 leading-relaxed max-w-[260px]">
+            Install the app on your phone for a smoother experience.
           </p>
         </div>
 
-        <div className="mt-5 space-y-3">
+        <div className="mt-5 space-y-2.5">
           {!showManualGuide ? (
             <>
-              <div className="bg-[#09090b] border border-zinc-800 rounded-xl divide-y divide-zinc-800/80 text-left">
-                <div className="flex items-center gap-3 px-3.5 py-2.5 text-xs text-zinc-300">
-                  <Smartphone size={15} className="text-zinc-400 shrink-0" />
-                  <span>Dedicated full-screen application view</span>
-                </div>
-                <div className="flex items-center gap-3 px-3.5 py-2.5 text-xs text-zinc-300">
-                  <Zap size={15} className="text-zinc-400 shrink-0" />
-                  <span>One-tap launch from your home screen</span>
-                </div>
-                <div className="flex items-center gap-3 px-3.5 py-2.5 text-xs text-zinc-300">
-                  <ShieldCheck size={15} className="text-zinc-400 shrink-0" />
-                  <span>Supported on Chrome, Safari, Edge, and Android</span>
-                </div>
-              </div>
-
               {dismissNotice && (
-                <div className="bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs px-3 py-2 rounded-lg text-center">
-                  Installation was dismissed. You can retry below or skip for now.
+                <div className="bg-amber-50 border border-amber-200 text-amber-800 text-[11.5px] font-medium px-3 py-2 rounded-lg text-center">
+                  Install cancelled. Tap below to try again.
                 </div>
               )}
 
@@ -187,17 +165,17 @@ export const PWAInstallModal: React.FC<{
                 type="button"
                 onClick={handleInstallClick}
                 disabled={installing}
-                className="w-full min-h-[44px] py-2.5 px-4 bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full h-11 px-4 bg-[#0F2B5B] hover:bg-[#173d7c] text-white font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs disabled:opacity-60"
               >
                 {installing ? (
                   <>
-                    <span className="w-4 h-4 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     <span>Installing...</span>
                   </>
                 ) : (
                   <>
                     <Download size={16} />
-                    <span>Install Application</span>
+                    <span>Install App</span>
                   </>
                 )}
               </button>
@@ -205,9 +183,9 @@ export const PWAInstallModal: React.FC<{
               <button
                 type="button"
                 onClick={onSkip}
-                className="w-full min-h-[44px] py-2.5 px-4 bg-transparent hover:bg-zinc-800/70 text-zinc-400 hover:text-zinc-200 font-medium text-xs rounded-xl border border-zinc-800 transition-colors"
+                className="w-full h-10 px-4 bg-transparent hover:bg-slate-100 text-slate-500 hover:text-slate-800 font-medium text-xs rounded-xl transition-colors"
               >
-                Skip for Now
+                Not Now
               </button>
             </>
           ) : (
@@ -220,18 +198,18 @@ export const PWAInstallModal: React.FC<{
                   pwa.markAsInstalled();
                   onSkip();
                 }}
-                className="w-full min-h-[44px] py-2.5 px-4 bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2"
+                className="w-full h-11 px-4 bg-[#0F2B5B] hover:bg-[#173d7c] text-white font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs"
               >
-                <CheckCircle2 size={16} />
-                <span>Mark as Installed</span>
+                <CheckCircle2 size={15} />
+                <span>Done, Installed</span>
               </button>
 
               <button
                 type="button"
                 onClick={onSkip}
-                className="w-full min-h-[44px] py-2.5 px-4 bg-transparent hover:bg-zinc-800/70 text-zinc-400 hover:text-zinc-200 font-medium text-xs rounded-xl border border-zinc-800 transition-colors"
+                className="w-full h-10 px-4 bg-transparent hover:bg-slate-100 text-slate-500 hover:text-slate-800 font-medium text-xs rounded-xl transition-colors"
               >
-                Skip for Now
+                Not Now
               </button>
             </>
           )}
@@ -253,10 +231,10 @@ export const PWAInstallButton: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className="min-h-[40px] px-2.5 sm:px-3.5 py-2 bg-zinc-100 hover:bg-white text-zinc-950 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+      className="min-h-[34px] px-2.5 sm:px-3 py-1.5 bg-zinc-100 hover:bg-white text-zinc-950 rounded-lg text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
       title="Install App on Phone"
     >
-      <Download size={14} className="shrink-0" />
+      <Download size={13} className="shrink-0" />
       <span>Install</span>
     </button>
   );

@@ -1,20 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   auth,
   collection,
   db,
   doc,
   getDoc,
-  handleFirestoreError,
+  logFirestoreError,
+  limit,
   onAuthStateChanged,
   onSnapshot,
   OperationType,
   orderBy,
   query,
-  setDoc,
   signOut,
 } from './lib/firebase';
-import { limit } from 'firebase/firestore';
 import { AppDownloadItem, RequestData, TeamMember, UserProfile } from './types';
 import { LandingPage } from './components/LandingPage';
 import { UserDashboard } from './components/UserDashboard';
@@ -22,35 +21,21 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { STLDashboard } from './components/STLDashboard';
 import { OfflineIndicator, PWAInstallModal } from './components/PWAInstallModal';
 import { FormalSplashLoader } from './components/FormalLoader';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import {
-  clearPermissionPromptDismissed,
-  dispatchSystemNotification,
-  getBackgroundPermissionEnabled,
-  getNotificationPermission,
-  hasDismissedPermissionPrompt,
-  LiveAlertBannerItem,
-  markPermissionPromptDismissed,
-  PushTargetIdentity,
-  subscribeDeviceToWebPush,
-  unsubscribeDeviceFromWebPush,
-} from './utils/notifications';
-import { LiveAlertStack, PermissionPromptModal } from './components/PermissionPromptModal';
-import { formatBDT, getMySubmittedRequestIds, getTimestampMs } from './utils/helpers';
 
 const SESSION_KEYS = {
-  ADMIN: 'unity_admin_session',
+  LEGACY_ADMIN: 'unity_admin_session',
   STL: 'unity_stl_session',
   USER: 'unity_user_session',
   MEMBER_ID: 'unity_active_member_id',
   MEMBER_NAME: 'unity_active_member_name',
-  ADMIN_NOTIFIED_IDS: 'unity_admin_notified_reqs',
-  ADMIN_LAST_SEEN_MS: 'unity_admin_last_seen_ms',
 } as const;
 
-function getInitialView(): 'landing' | 'user' | 'stl' | 'admin' {
+function getInitialView(): 'landing' | 'user' | 'stl' {
   try {
-    if (localStorage.getItem(SESSION_KEYS.ADMIN) === 'true') return 'admin';
+    // Admin sessions are kept strictly in memory (never trusted from localStorage)
+    localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
     if (localStorage.getItem(SESSION_KEYS.STL) === 'true') return 'stl';
     if (localStorage.getItem(SESSION_KEYS.USER) === 'true') return 'user';
   } catch {
@@ -70,25 +55,14 @@ function getInitialMemberSession(): { id: string; name: string } | null {
   return null;
 }
 
-function formatRequestTypeLabel(type?: string): string {
-  if (type === 'seat_booking') return 'Seat Booking';
-  if (type === 'sure_shot') return 'Sure Shot';
-  return 'Withdraw Request';
-}
-
 export default function App() {
   const [view, setView] = useState<'landing' | 'user' | 'stl' | 'admin'>(() => getInitialView());
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [notifications, setNotifications] = useState<RequestData[]>([]);
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [isAdminSession, setIsAdminSession] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SESSION_KEYS.ADMIN) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [adminRequests, setAdminRequests] = useState<RequestData[]>([]);
+  // Admin auth token & flag live in memory only so localStorage tampering cannot grant Admin view
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [isAdminSession, setIsAdminSession] = useState<boolean>(false);
   const [activeMemberSession, setActiveMemberSession] = useState<{
     id: string;
     name: string;
@@ -100,53 +74,46 @@ export default function App() {
   const [appDownloads, setAppDownloads] = useState<AppDownloadItem[]>([]);
   const [downloadRedDot, setDownloadRedDot] = useState<boolean>(false);
   const [leadSubmissionEnabled, setLeadSubmissionEnabled] = useState<boolean>(true);
+  const [paymentCheckerUrl, setPaymentCheckerUrl] = useState<string>('');
+  const [meetingTimeInvoiceUrl, setMeetingTimeInvoiceUrl] = useState<string>('');
+  const [premiumWorkUrl, setPremiumWorkUrl] = useState<string>('');
+  const [rulesUrl, setRulesUrl] = useState<string>('');
+  const [logoMakerUrl, setLogoMakerUrl] = useState<string>('');
+  const [offerPortfolioUrl, setOfferPortfolioUrl] = useState<string>('');
+  const [subAdminApplyUrl, setSubAdminApplyUrl] = useState<string>('');
+  const [refundRequestUrl, setRefundRequestUrl] = useState<string>('');
   const pwa = usePWAInstall();
   const [showInstallPopup, setShowInstallPopup] = useState(false);
   const [manualInstallOnly, setManualInstallOnly] = useState(false);
-  const [showPermissionModal, setShowPermissionModal] = useState(false);
-  const [alertsReady, setAlertsReady] = useState<boolean>(
-    () => getNotificationPermission() === 'granted' && getBackgroundPermissionEnabled()
-  );
-  const [liveAlerts, setLiveAlerts] = useState<LiveAlertBannerItem[]>([]);
-
-  const adminInitialLoadDoneRef = useRef(false);
-  const memberInitialLoadDoneRef = useRef<string | null>(null);
-
-  const refreshAlertsReady = useCallback(() => {
-    setAlertsReady(
-      getNotificationPermission() === 'granted' && getBackgroundPermissionEnabled()
-    );
-  }, []);
-
-  const pushLiveAlert = useCallback(
-    (title: string, message: string, tone: 'info' | 'success' | 'danger' = 'info') => {
-      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      setLiveAlerts((prev) => [{ id, title, message, tone, createdAt: Date.now() }, ...prev].slice(0, 4));
-      window.setTimeout(() => {
-        setLiveAlerts((prev) => prev.filter((item) => item.id !== id));
-      }, 6500);
-    },
-    []
-  );
-
-  const maybePromptPermissions = useCallback(
-    (currentView: 'landing' | 'user' | 'stl' | 'admin', installOpen: boolean) => {
-      if (currentView === 'landing' || currentView === 'stl' || installOpen) return;
-      const ready =
-        getNotificationPermission() === 'granted' && getBackgroundPermissionEnabled();
-      setAlertsReady(ready);
-      if (!ready && !hasDismissedPermissionPrompt()) {
-        setShowPermissionModal(true);
-      }
-    },
-    []
-  );
 
   useEffect(() => {
     if (pwa.isStandalone) {
       setShowInstallPopup(false);
     }
   }, [pwa.isStandalone]);
+
+  // Verify in-memory token with server when present
+  useEffect(() => {
+    if (!adminToken) return;
+    let cancelled = false;
+    fetch('/api/auth/admin-verify', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      cache: 'no-store',
+    })
+      .then((res) => {
+        if (!cancelled && !res.ok) {
+          setAdminToken(null);
+          setIsAdminSession(false);
+          setView((prev) => (prev === 'admin' ? 'landing' : prev));
+        }
+      })
+      .catch(() => {
+        // Keep current session on transient offline state
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminToken]);
 
   useEffect(() => {
     const unsubscribeConfig = onSnapshot(
@@ -168,36 +135,59 @@ export default function App() {
           if (data.leadSubmissionEnabled !== undefined) {
             setLeadSubmissionEnabled(Boolean(data.leadSubmissionEnabled));
           }
-        } else {
-          setDoc(
-            doc(db, 'settings', 'config'),
-            {
-              userPin: '1234',
-              stlPin: '5678',
-              logoUrl: '',
-              appDownloads: [],
-              downloadRedDot: false,
-              leadSubmissionEnabled: true,
-            },
-            { merge: true }
-          ).catch(console.error);
+          if (typeof data.paymentCheckerUrl === 'string') {
+            setPaymentCheckerUrl(data.paymentCheckerUrl);
+          } else {
+            setPaymentCheckerUrl('');
+          }
+          if (typeof data.meetingTimeInvoiceUrl === 'string') {
+            setMeetingTimeInvoiceUrl(data.meetingTimeInvoiceUrl);
+          } else {
+            setMeetingTimeInvoiceUrl('');
+          }
+          if (typeof data.premiumWorkUrl === 'string') {
+            setPremiumWorkUrl(data.premiumWorkUrl);
+          } else {
+            setPremiumWorkUrl('');
+          }
+          if (typeof data.rulesUrl === 'string') {
+            setRulesUrl(data.rulesUrl);
+          } else {
+            setRulesUrl('');
+          }
+          if (typeof data.logoMakerUrl === 'string') {
+            setLogoMakerUrl(data.logoMakerUrl);
+          } else {
+            setLogoMakerUrl('');
+          }
+          if (typeof data.offerPortfolioUrl === 'string') {
+            setOfferPortfolioUrl(data.offerPortfolioUrl);
+          } else {
+            setOfferPortfolioUrl('');
+          }
+          if (typeof data.subAdminApplyUrl === 'string') {
+            setSubAdminApplyUrl(data.subAdminApplyUrl);
+          } else {
+            setSubAdminApplyUrl('');
+          }
+          if (typeof data.refundRequestUrl === 'string') {
+            setRefundRequestUrl(data.refundRequestUrl);
+          } else {
+            setRefundRequestUrl('');
+          }
         }
+        // When settings/config does not exist yet, keep safe local defaults without writing inside onSnapshot
       },
       (err) => {
-        console.error('Failed to fetch settings', err);
+        logFirestoreError(err, OperationType.GET, 'settings/config');
       }
     );
 
-    const savedAdmin = localStorage.getItem(SESSION_KEYS.ADMIN) === 'true';
     const savedSTL = localStorage.getItem(SESSION_KEYS.STL) === 'true';
     const savedUser = localStorage.getItem(SESSION_KEYS.USER) === 'true';
 
-    let restoredView: 'landing' | 'user' | 'stl' | 'admin' = 'landing';
-    if (savedAdmin) {
-      setIsAdminSession(true);
-      restoredView = 'admin';
-      setView('admin');
-    } else if (savedSTL) {
+    let restoredView: 'landing' | 'user' | 'stl' = 'landing';
+    if (savedSTL) {
       restoredView = 'stl';
       setView('stl');
     } else if (savedUser) {
@@ -210,8 +200,6 @@ export default function App() {
       if (shouldShowInstall) {
         setManualInstallOnly(false);
         setShowInstallPopup(true);
-      } else {
-        maybePromptPermissions(restoredView, false);
       }
     }
 
@@ -224,15 +212,14 @@ export default function App() {
             setCurrentUser(profile);
             if (profile.role === 'admin') {
               setIsAdminSession(true);
-              localStorage.setItem(SESSION_KEYS.ADMIN, 'true');
               setView('admin');
-            } else if (localStorage.getItem(SESSION_KEYS.ADMIN) !== 'true') {
+            } else {
               localStorage.setItem(SESSION_KEYS.USER, 'true');
               setView('user');
             }
           }
         } catch (error) {
-          handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
+          logFirestoreError(error, OperationType.GET, `users/${user.uid}`);
         }
       }
       setAuthLoading(false);
@@ -244,246 +231,25 @@ export default function App() {
     };
   }, []);
 
-  // Admin Incoming Request Real-Time Notifications & Queue
+  // Admin requests sync (used by Admin settings tools)
   useEffect(() => {
     if (!isAdminSession) {
-      adminInitialLoadDoneRef.current = false;
+      setAdminRequests([]);
       return;
     }
 
-    const q = query(collection(db, 'requests'), orderBy('createdAt', 'desc'), limit(100));
+    const q = query(collection(db, 'requests'), orderBy('createdAt', 'desc'), limit(200));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
         const reqs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as RequestData));
-        setNotifications(reqs);
-
-        let notifiedIds: string[] = [];
-        try {
-          notifiedIds = JSON.parse(localStorage.getItem(SESSION_KEYS.ADMIN_NOTIFIED_IDS) || '[]');
-        } catch {
-          notifiedIds = [];
-        }
-        const notifiedSet = new Set(notifiedIds);
-
-        const lastSeenRaw = localStorage.getItem(SESSION_KEYS.ADMIN_LAST_SEEN_MS);
-        const lastSeenMs = lastSeenRaw ? Number(lastSeenRaw) : 0;
-
-        if (!adminInitialLoadDoneRef.current) {
-          adminInitialLoadDoneRef.current = true;
-          const newPending = lastSeenMs
-            ? reqs.filter(
-                (req) =>
-                  req.status === 'pending' &&
-                  !notifiedSet.has(req.id) &&
-                  getTimestampMs(req.createdAt) > lastSeenMs - 5000
-              )
-            : [];
-
-          // Mark all existing pending IDs as seen so old items don't replay on first login
-          reqs.forEach((req) => notifiedSet.add(req.id));
-          try {
-            localStorage.setItem(
-              SESSION_KEYS.ADMIN_NOTIFIED_IDS,
-              JSON.stringify(Array.from(notifiedSet).slice(-200))
-            );
-            localStorage.setItem(SESSION_KEYS.ADMIN_LAST_SEEN_MS, String(Date.now()));
-          } catch {
-            // ignore
-          }
-
-          if (newPending.length > 0) {
-            const latest = newPending[0];
-            const typeLabel = formatRequestTypeLabel(latest.type);
-            const title =
-              newPending.length === 1
-                ? `New ${typeLabel}`
-                : `${newPending.length} New Requests`;
-            const body =
-              newPending.length === 1
-                ? `${latest.senderName || latest.recipientName} · ${formatBDT(latest.amount || 0)} (${latest.recipientName})`
-                : `Latest from ${latest.senderName || latest.recipientName} (${typeLabel})`;
-            pushLiveAlert(title, body, 'info');
-            dispatchSystemNotification({
-              title,
-              body,
-              tag: `admin-req-${latest.id}`,
-              icon: appLogoUrl,
-              tone: 'info',
-            });
-          }
-          return;
-        }
-
-        // Live incremental additions
-        let changed = false;
-        snapshot.docChanges().forEach((change) => {
-          if (change.type === 'added') {
-            const req = { id: change.doc.id, ...change.doc.data() } as RequestData;
-            if (req.status === 'pending' && !notifiedSet.has(req.id)) {
-              notifiedSet.add(req.id);
-              changed = true;
-              const typeLabel = formatRequestTypeLabel(req.type);
-              const title = `New ${typeLabel}`;
-              const body = `${req.senderName || req.recipientName} · ${formatBDT(req.amount || 0)} (ID: ${req.recipientName})`;
-              pushLiveAlert(title, body, 'info');
-              dispatchSystemNotification({
-                title,
-                body,
-                tag: `admin-req-${req.id}`,
-                icon: appLogoUrl,
-                tone: 'info',
-              });
-            }
-          }
-        });
-
-        try {
-          localStorage.setItem(SESSION_KEYS.ADMIN_LAST_SEEN_MS, String(Date.now()));
-          if (changed) {
-            localStorage.setItem(
-              SESSION_KEYS.ADMIN_NOTIFIED_IDS,
-              JSON.stringify(Array.from(notifiedSet).slice(-200))
-            );
-          }
-        } catch {
-          // ignore
-        }
+        setAdminRequests(reqs);
       },
-      (error) => handleFirestoreError(error, OperationType.GET, 'requests')
+      (error) => logFirestoreError(error, OperationType.LIST, 'requests')
     );
 
     return () => unsubscribe();
-  }, [isAdminSession, appLogoUrl, pushLiveAlert]);
-
-  // Member Sender Request Accept / Reject Notifications (only when logged in as that member)
-  useEffect(() => {
-    if (view !== 'user' || !activeMemberSession?.id || isAdminSession) {
-      memberInitialLoadDoneRef.current = null;
-      return;
-    }
-
-    const memberId = activeMemberSession.id;
-    const memberNameLower = activeMemberSession.name.trim().toLowerCase();
-    const storageKey = `unity_member_req_statuses_${memberId}`;
-
-    const q = query(collection(db, 'requests'), orderBy('createdAt', 'desc'), limit(100));
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const myLocalIds = getMySubmittedRequestIds();
-        let savedStatuses: Record<string, string> = {};
-        try {
-          savedStatuses = JSON.parse(localStorage.getItem(storageKey) || '{}');
-        } catch {
-          savedStatuses = {};
-        }
-
-        const isMyMemberRequest = (req: RequestData): boolean => {
-          if (req.submittedByUid) {
-            return req.submittedByUid === memberId;
-          }
-          return (
-            myLocalIds.includes(req.id) &&
-            Boolean(req.recipientName && req.recipientName.trim().toLowerCase() === memberNameLower)
-          );
-        };
-
-        const reqs = snapshot.docs
-          .map((d) => ({ id: d.id, ...d.data() } as RequestData))
-          .filter(isMyMemberRequest);
-
-        const isFirstRunForMember = memberInitialLoadDoneRef.current !== memberId;
-        memberInitialLoadDoneRef.current = memberId;
-
-        const notifyStatusChange = (req: RequestData) => {
-          const isPositive = req.status === 'accepted' || req.status === 'confirmed';
-          const isNegative = req.status === 'rejected';
-          if (!isPositive && !isNegative) return;
-
-          const typeLabel = formatRequestTypeLabel(req.type);
-          const statusWord =
-            req.status === 'confirmed'
-              ? 'Confirmed'
-              : req.status === 'accepted'
-              ? 'Accepted'
-              : 'Rejected';
-          const title = `${typeLabel} ${statusWord}`;
-          const candidateText = req.senderName || req.recipientName;
-          const amountText = req.amount ? ` (${formatBDT(req.amount)})` : '';
-          const body = `Your ${typeLabel} for ${candidateText}${amountText} was ${statusWord.toLowerCase()} by Admin.`;
-
-          pushLiveAlert(title, body, isPositive ? 'success' : 'danger');
-          dispatchSystemNotification({
-            title,
-            body,
-            tag: `member-req-${req.id}-${req.status}`,
-            icon: appLogoUrl,
-            tone: isPositive ? 'success' : 'danger',
-          });
-        };
-
-        if (isFirstRunForMember) {
-          reqs.forEach((req) => {
-            const prevStatus = savedStatuses[req.id];
-            if (
-              prevStatus === 'pending' &&
-              (req.status === 'accepted' || req.status === 'confirmed' || req.status === 'rejected')
-            ) {
-              notifyStatusChange(req);
-            }
-            savedStatuses[req.id] = req.status;
-          });
-        } else {
-          snapshot.docChanges().forEach((change) => {
-            const req = { id: change.doc.id, ...change.doc.data() } as RequestData;
-            if (!isMyMemberRequest(req)) return;
-            const prevStatus = savedStatuses[req.id];
-            if (
-              change.type === 'modified' &&
-              prevStatus !== req.status &&
-              (req.status === 'accepted' || req.status === 'confirmed' || req.status === 'rejected')
-            ) {
-              notifyStatusChange(req);
-            }
-            savedStatuses[req.id] = req.status;
-          });
-        }
-
-        // Trim status cache to keep localStorage compact
-        const trimmedEntries = Object.entries(savedStatuses).slice(-120);
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(trimmedEntries)));
-        } catch {
-          // ignore
-        }
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'requests')
-    );
-
-    return () => unsubscribe();
-  }, [view, activeMemberSession?.id, activeMemberSession?.name, isAdminSession, appLogoUrl, pushLiveAlert]);
-
-  const currentPushTarget: PushTargetIdentity | null = isAdminSession
-    ? { role: 'admin' }
-    : view === 'user' && activeMemberSession?.id
-    ? {
-        role: 'member',
-        memberId: activeMemberSession.id,
-        memberName: activeMemberSession.name,
-      }
-    : null;
-
-  useEffect(() => {
-    if (!currentPushTarget) return;
-    if (getNotificationPermission() !== 'granted') return;
-    void subscribeDeviceToWebPush(currentPushTarget);
-  }, [
-    alertsReady,
-    currentPushTarget?.role,
-    currentPushTarget?.memberId,
-    currentPushTarget?.memberName,
-  ]);
+  }, [isAdminSession]);
 
   const handleActiveMemberChange = useCallback((member: TeamMember | null) => {
     if (member) {
@@ -496,7 +262,6 @@ export default function App() {
       }
     } else {
       setActiveMemberSession(null);
-      void unsubscribeDeviceFromWebPush();
       try {
         localStorage.removeItem(SESSION_KEYS.MEMBER_ID);
         localStorage.removeItem(SESSION_KEYS.MEMBER_NAME);
@@ -506,16 +271,14 @@ export default function App() {
     }
   }, []);
 
-  const handleAdminAuthSuccess = () => {
+  const handleAdminAuthSuccess = (token?: string) => {
     setAutoUnlockMemberId(null);
+    setAdminToken(token || null);
     setIsAdminSession(true);
     try {
-      localStorage.setItem(SESSION_KEYS.ADMIN, 'true');
+      localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
       localStorage.removeItem(SESSION_KEYS.STL);
       localStorage.removeItem(SESSION_KEYS.USER);
-      if (!localStorage.getItem(SESSION_KEYS.ADMIN_LAST_SEEN_MS)) {
-        localStorage.setItem(SESSION_KEYS.ADMIN_LAST_SEEN_MS, String(Date.now()));
-      }
     } catch {
       // ignore
     }
@@ -524,16 +287,15 @@ export default function App() {
     if (willOpenInstall) {
       setManualInstallOnly(false);
       setShowInstallPopup(true);
-    } else {
-      maybePromptPermissions('admin', false);
     }
   };
 
   const handleSTLAuthSuccess = () => {
     setAutoUnlockMemberId(null);
+    setAdminToken(null);
     setIsAdminSession(false);
     try {
-      localStorage.removeItem(SESSION_KEYS.ADMIN);
+      localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
       localStorage.removeItem(SESSION_KEYS.USER);
       localStorage.setItem(SESSION_KEYS.STL, 'true');
     } catch {
@@ -566,8 +328,6 @@ export default function App() {
     if (willOpenInstall) {
       setManualInstallOnly(false);
       setShowInstallPopup(true);
-    } else {
-      maybePromptPermissions('user', false);
     }
   };
 
@@ -578,21 +338,18 @@ export default function App() {
       setShowInstallPopup(true);
     } else if (outcome === 'accepted') {
       setShowInstallPopup(false);
-      maybePromptPermissions(view, false);
     }
   };
 
   const handleLogout = async () => {
-    await unsubscribeDeviceFromWebPush();
     await signOut(auth);
+    setAdminToken(null);
     setIsAdminSession(false);
     setActiveMemberSession(null);
     setAutoUnlockMemberId(null);
     setShowInstallPopup(false);
-    setShowPermissionModal(false);
-    clearPermissionPromptDismissed();
     try {
-      localStorage.removeItem(SESSION_KEYS.ADMIN);
+      localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
       localStorage.removeItem(SESSION_KEYS.STL);
       localStorage.removeItem(SESSION_KEYS.USER);
       localStorage.removeItem(SESSION_KEYS.MEMBER_ID);
@@ -608,125 +365,112 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 selection:bg-indigo-500/30 font-sans overflow-x-hidden">
+    <ErrorBoundary>
       <div
-        className={`mx-auto w-full flex flex-col ${
+        className={`font-sans ${
           view === 'landing'
-            ? 'max-w-md min-h-[100dvh] justify-center items-center py-3 px-4'
-            : 'max-w-5xl min-h-screen pt-4 sm:pt-6 px-4 sm:px-6 lg:px-8 pb-20 justify-start items-stretch'
+            ? 'fixed inset-0 h-[100dvh] w-full overflow-hidden overscroll-none bg-[#020203] text-zinc-100 selection:bg-indigo-500/30 flex items-center justify-center'
+            : 'min-h-screen overflow-x-hidden bg-[#09090b] text-zinc-100 selection:bg-indigo-500/30'
         }`}
       >
-        {view === 'landing' && (
-          <LandingPage
-            onEnter={handleEnterAsGuest}
-            onSTLLogin={handleSTLAuthSuccess}
-            onAdminLogin={handleAdminAuthSuccess}
-            userPinConfig={userPinConfig}
-            stlPinConfig={stlPinConfig}
-            appLogoUrl={appLogoUrl}
-          />
-        )}
-        {view === 'stl' && (
-          <STLDashboard
-            onLogout={handleLogout}
-            appLogoUrl={appLogoUrl}
-            isPWAInstalled={pwa.isStandalone}
-            onOpenPWAInstall={handleHeaderInstallClick}
-          />
-        )}
-        {view === 'user' && (
-          <UserDashboard
-            user={currentUser}
-            onLogout={handleLogout}
-            onAdminClick={() => setView('admin')}
-            isAdminSession={isAdminSession}
-            appLogoUrl={appLogoUrl}
-            isPWAInstalled={pwa.isStandalone}
-            onOpenPWAInstall={handleHeaderInstallClick}
-            autoUnlockMemberId={autoUnlockMemberId}
-            onClearAutoUnlock={() => setAutoUnlockMemberId(null)}
-            appDownloads={appDownloads}
-            downloadRedDot={downloadRedDot}
-            leadSubmissionEnabled={leadSubmissionEnabled}
-            persistedMemberId={activeMemberSession?.id || null}
-            onActiveMemberChange={handleActiveMemberChange}
-            alertsReady={alertsReady}
-            onOpenPermissions={() => {
-              clearPermissionPromptDismissed();
-              setShowPermissionModal(true);
-            }}
-          />
-        )}
-        {view === 'admin' && (
-          <AdminDashboard
-            user={
-              currentUser || {
-                name: 'Admin',
-                uid: 'admin',
-                role: 'admin',
-                email: '',
-                createdAt: null,
+        <div
+          className={`mx-auto w-full flex flex-col ${
+            view === 'landing'
+              ? 'max-w-[420px] max-h-[100dvh] justify-center items-center px-4 py-2'
+              : 'max-w-5xl min-h-screen pt-2.5 sm:pt-4 px-4 sm:px-6 lg:px-8 pb-20 justify-start items-stretch'
+          }`}
+        >
+          {view === 'landing' && (
+            <LandingPage
+              onEnter={handleEnterAsGuest}
+              onSTLLogin={handleSTLAuthSuccess}
+              onAdminLogin={handleAdminAuthSuccess}
+              userPinConfig={userPinConfig}
+              stlPinConfig={stlPinConfig}
+              appLogoUrl={appLogoUrl}
+            />
+          )}
+          {view === 'stl' && (
+            <STLDashboard
+              onLogout={handleLogout}
+              appLogoUrl={appLogoUrl}
+              isPWAInstalled={pwa.isStandalone}
+              onOpenPWAInstall={handleHeaderInstallClick}
+            />
+          )}
+          {view === 'user' && (
+            <UserDashboard
+              user={currentUser}
+              onLogout={handleLogout}
+              onAdminClick={() => setView('admin')}
+              isAdminSession={isAdminSession}
+              appLogoUrl={appLogoUrl}
+              isPWAInstalled={pwa.isStandalone}
+              onOpenPWAInstall={handleHeaderInstallClick}
+              autoUnlockMemberId={autoUnlockMemberId}
+              onClearAutoUnlock={() => setAutoUnlockMemberId(null)}
+              appDownloads={appDownloads}
+              downloadRedDot={downloadRedDot}
+              leadSubmissionEnabled={leadSubmissionEnabled}
+              paymentCheckerUrl={paymentCheckerUrl}
+              meetingTimeInvoiceUrl={meetingTimeInvoiceUrl}
+              premiumWorkUrl={premiumWorkUrl}
+              rulesUrl={rulesUrl}
+              logoMakerUrl={logoMakerUrl}
+              offerPortfolioUrl={offerPortfolioUrl}
+              subAdminApplyUrl={subAdminApplyUrl}
+              refundRequestUrl={refundRequestUrl}
+              persistedMemberId={activeMemberSession?.id || null}
+              onActiveMemberChange={handleActiveMemberChange}
+            />
+          )}
+          {view === 'admin' && isAdminSession && (
+            <AdminDashboard
+              user={
+                currentUser || {
+                  name: 'Admin',
+                  uid: 'admin',
+                  role: 'admin',
+                  email: '',
+                  createdAt: null,
+                }
               }
-            }
-            onLogout={handleLogout}
-            notifications={notifications}
-            showNotifications={showNotifications}
-            setShowNotifications={setShowNotifications}
-            onUserView={() => setView('user')}
-            appLogoUrl={appLogoUrl}
-            isPWAInstalled={pwa.isStandalone}
-            onOpenPWAInstall={handleHeaderInstallClick}
-            appDownloads={appDownloads}
-            downloadRedDot={downloadRedDot}
-            leadSubmissionEnabled={leadSubmissionEnabled}
-            alertsReady={alertsReady}
-            onOpenPermissions={() => {
-              clearPermissionPromptDismissed();
-              setShowPermissionModal(true);
+              onLogout={handleLogout}
+              requests={adminRequests}
+              onUserView={() => setView('user')}
+              appLogoUrl={appLogoUrl}
+              isPWAInstalled={pwa.isStandalone}
+              onOpenPWAInstall={handleHeaderInstallClick}
+              appDownloads={appDownloads}
+              downloadRedDot={downloadRedDot}
+              leadSubmissionEnabled={leadSubmissionEnabled}
+              paymentCheckerUrl={paymentCheckerUrl}
+              meetingTimeInvoiceUrl={meetingTimeInvoiceUrl}
+              premiumWorkUrl={premiumWorkUrl}
+              rulesUrl={rulesUrl}
+              logoMakerUrl={logoMakerUrl}
+              offerPortfolioUrl={offerPortfolioUrl}
+              subAdminApplyUrl={subAdminApplyUrl}
+              refundRequestUrl={refundRequestUrl}
+            />
+          )}
+        </div>
+
+        {showInstallPopup && !pwa.isStandalone && view !== 'landing' && (
+          <PWAInstallModal
+            isOpen={showInstallPopup}
+            onSkip={() => {
+              setShowInstallPopup(false);
+              setManualInstallOnly(false);
             }}
+            appLogoUrl={appLogoUrl}
+            pwa={pwa}
+            initialManualGuide={manualInstallOnly}
           />
         )}
+
+        <OfflineIndicator />
       </div>
-
-      {showInstallPopup && !pwa.isStandalone && view !== 'landing' && (
-        <PWAInstallModal
-          isOpen={showInstallPopup}
-          onSkip={() => {
-            setShowInstallPopup(false);
-            setManualInstallOnly(false);
-            maybePromptPermissions(view, false);
-          }}
-          appLogoUrl={appLogoUrl}
-          pwa={pwa}
-          initialManualGuide={manualInstallOnly}
-        />
-      )}
-
-      {showPermissionModal && view !== 'landing' && (
-        <PermissionPromptModal
-          isOpen={showPermissionModal}
-          roleLabel={
-            isAdminSession
-              ? 'Admin Console'
-              : activeMemberSession?.name || 'your account'
-          }
-          isStandalone={pwa.isStandalone}
-          pushTarget={currentPushTarget}
-          onClose={() => {
-            markPermissionPromptDismissed();
-            setShowPermissionModal(false);
-            refreshAlertsReady();
-          }}
-          onPermissionsUpdated={refreshAlertsReady}
-        />
-      )}
-
-      <LiveAlertStack
-        alerts={liveAlerts}
-        onDismiss={(id) => setLiveAlerts((prev) => prev.filter((item) => item.id !== id))}
-      />
-
-      <OfflineIndicator />
-    </div>
+    </ErrorBoundary>
   );
 }

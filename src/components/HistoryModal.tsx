@@ -34,6 +34,7 @@ export function HistoryModal({
   onClose,
   onSelectInvoice,
   onSelectSureShotInvoice,
+  onSelectWithdrawInvoice,
 }: {
   user: UserProfile | null;
   activeMember?: TeamMember | null;
@@ -41,6 +42,7 @@ export function HistoryModal({
   onClose: () => void;
   onSelectInvoice?: (req: RequestData) => void;
   onSelectSureShotInvoice?: (req: RequestData) => void;
+  onSelectWithdrawInvoice?: (req: RequestData) => void;
 }) {
   const [subTab, setSubTab] = useState<'seat_booking' | 'sure_shot' | 'withdraw' | 'leads'>(
     'seat_booking'
@@ -497,6 +499,17 @@ export function HistoryModal({
                       <p className="text-xs text-zinc-400 italic pt-1 border-t border-zinc-800/80">
                         “{req.note}”
                       </p>
+                    )}
+
+                    {onSelectWithdrawInvoice && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectWithdrawInvoice(req)}
+                        className="w-full min-h-[40px] py-2 bg-[#181a20] hover:bg-zinc-800 text-zinc-200 border border-zinc-800 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <FileText size={14} />
+                        <span>View & Download Invoice</span>
+                      </button>
                     )}
                   </div>
                 );

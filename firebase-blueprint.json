@@ -2,12 +2,12 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "Represents a user in the system (Admin, Leader, or Trainer)",
+      "description": "Represents an authenticated user profile (Admin, Leader, or Trainer)",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
-        "email": { "type": "string", "format": "email" },
-        "name": { "type": "string" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 120 },
         "role": { "type": "string", "enum": ["admin", "leader", "trainer"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -15,16 +15,22 @@
     },
     "TeamMember": {
       "title": "Team Member",
-      "description": "A member managed by the admin",
+      "description": "A team leader or trainer profile managed from the Admin Console",
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
+        "name": { "type": "string", "maxLength": 100 },
         "role": { "type": "string", "enum": ["leader", "trainer"] },
+        "pin": { "type": "string", "maxLength": 20 },
+        "number": { "type": "string", "maxLength": 30 },
+        "avatar": { "type": "string", "maxLength": 200000 },
+        "gender": { "type": "string", "enum": ["male", "female"] },
         "fingerprintEnabled": { "type": "boolean" },
-        "fingerprintCredentialId": { "type": "string" },
-        "fingerprintDevice": { "type": "string" },
+        "fingerprintCredentialId": { "type": "string", "maxLength": 512 },
+        "fingerprintDevice": { "type": "string", "maxLength": 120 },
         "fingerprintSetupAt": { "type": "string", "format": "date-time" },
         "defaultMeeting": { "type": "string", "enum": ["Meeting 1", "Meeting 2", "Meeting 3", "Meeting 4", "Meeting 5"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
         "addedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "role"]
@@ -37,47 +43,75 @@
         "leadName": { "type": "string", "maxLength": 120 },
         "meeting": { "type": "string", "enum": ["Meeting 1", "Meeting 2", "Meeting 3", "Meeting 4", "Meeting 5"] },
         "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-        "senderId": { "type": "string" },
-        "senderName": { "type": "string" },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
         "senderRole": { "type": "string", "enum": ["leader", "trainer"] },
+        "batchOrder": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["leadName", "meeting", "dateKey", "senderId", "senderName", "senderRole"]
     },
     "Request": {
       "title": "Request",
-      "description": "A payment or service request submitted by a team leader/trainer",
+      "description": "A seat booking, sure shot pre-booking, or withdrawal request",
       "type": "object",
       "properties": {
-        "senderId": { "type": "string" },
-        "senderName": { "type": "string" },
-        "senderRole": { "type": "string" },
-        "recipientName": { "type": "string" },
-        "amount": { "type": "number" },
-        "note": { "type": "string" },
-        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "refId": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["withdraw", "seat_booking", "sure_shot"] },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderNumber": { "type": "string", "maxLength": 40 },
+        "senderRole": { "type": "string", "maxLength": 40 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "recipientNumber": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number", "minimum": 0, "maximum": 100000000 },
+        "trxDigit": { "type": "string", "maxLength": 80 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "paymentMethod": { "type": "string", "enum": ["BKASH", "NAGAD", "ROCKET", "CASH"] },
+        "note": { "type": "string", "maxLength": 500 },
+        "studentId": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "confirmed", "rejected", "expired"] },
         "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "bookingSequence": { "type": "number", "minimum": 0 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "submittedByName": { "type": "string", "maxLength": 120 },
+        "submittedByRole": { "type": "string", "enum": ["leader", "trainer"] },
+        "counselorLeader": { "type": "string", "maxLength": 120 },
+        "images": { "type": "array", "maxItems": 10, "items": { "type": "string" } }
       },
       "required": ["senderName", "recipientName", "amount", "status"]
     },
     "Settings": {
       "title": "Settings",
-      "description": "Global application configuration including PINs, branding, and downloadable app links",
+      "description": "Global application configuration including PINs, branding, biometrics, and downloadable app links",
       "type": "object",
       "properties": {
-        "userPin": { "type": "string" },
+        "userPin": { "type": "string", "maxLength": 20 },
         "stlPin": { "type": "string", "pattern": "^\\d{4}$" },
-        "logoUrl": { "type": "string" },
+        "logoUrl": { "type": "string", "maxLength": 1048576 },
         "leadSubmissionEnabled": { "type": "boolean" },
         "downloadRedDot": { "type": "boolean" },
+        "adminFingerprintEnabled": { "type": "boolean" },
+        "adminFingerprintCredentialId": { "type": "string", "maxLength": 512 },
+        "adminFingerprintDevice": { "type": "string", "maxLength": 120 },
+        "adminFingerprintSetupAt": { "type": "string", "format": "date-time" },
+        "paymentCheckerUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
+        "meetingTimeInvoiceUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
+        "premiumWorkUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
+        "rulesUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
+        "logoMakerUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
+        "offerPortfolioUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
+        "subAdminApplyUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
+        "refundRequestUrl": { "type": "string", "maxLength": 500, "pattern": "^$|^https?://.+" },
         "appDownloads": {
           "type": "array",
           "maxItems": 20,
           "items": {
             "type": "object",
             "properties": {
-              "id": { "type": "string" },
+              "id": { "type": "string", "maxLength": 80 },
               "title": { "type": "string", "maxLength": 80 },
               "url": { "type": "string", "maxLength": 500 },
               "createdAt": { "type": "number" }
@@ -87,24 +121,43 @@
         }
       }
     },
-    "PushSubscription": {
-      "title": "Push Subscription",
-      "description": "Web Push device subscription bound to Admin or a specific team member for closed-app notifications",
+    "MeetingTimeInvoice": {
+      "title": "Meeting Time Invoice",
+      "description": "Counselling meeting seat booking invoice generated by a team leader or trainer",
       "type": "object",
       "properties": {
-        "endpoint": { "type": "string" },
-        "role": { "type": "string", "enum": ["admin", "member"] },
-        "memberId": { "type": "string" },
-        "memberName": { "type": "string" },
-        "updatedAt": { "type": "number" }
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phoneNumber": { "type": "string", "maxLength": 40 },
+        "idCode": { "type": "string", "maxLength": 40 },
+        "meetingCode": { "type": "string", "maxLength": 40 },
+        "seatCode": { "type": "string", "maxLength": 40 },
+        "counsellorName": { "type": "string", "maxLength": 120 },
+        "meetingTime": { "type": "string", "maxLength": 40 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "memberRole": { "type": "string", "enum": ["leader", "trainer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["endpoint", "role", "updatedAt"]
+      "required": [
+        "invoiceNumber",
+        "fullName",
+        "phoneNumber",
+        "idCode",
+        "meetingCode",
+        "seatCode",
+        "counsellorName",
+        "meetingTime",
+        "memberId",
+        "memberName",
+        "memberRole"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "User",
-      "description": "User profiles and roles"
+      "description": "Authenticated user profiles scoped strictly by Firebase Auth UID"
     },
     "/teamMembers/{memberId}": {
       "schema": "TeamMember",
@@ -112,19 +165,19 @@
     },
     "/requests/{requestId}": {
       "schema": "Request",
-      "description": "Requests history and pending queue"
+      "description": "Seat booking, sure shot pre-booking, and withdrawal requests"
     },
     "/leads/{leadId}": {
       "schema": "Lead",
       "description": "Daily submitted lead names linked to meetings and submitter accounts"
     },
+    "/meetingTimeInvoices/{invoiceId}": {
+      "schema": "MeetingTimeInvoice",
+      "description": "Generated counselling meeting time invoices with per-member history"
+    },
     "/settings/{configId}": {
       "schema": "Settings",
-      "description": "Portal configuration, PINs, branding, and Google Drive download items"
-    },
-    "/pushSubscriptions/{subscriptionId}": {
-      "schema": "PushSubscription",
-      "description": "Device Web Push endpoints mapped to admin or sender member ID"
+      "description": "Portal configuration, PINs, branding, biometrics, and download links"
     }
   }
 }
