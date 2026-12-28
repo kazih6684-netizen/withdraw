@@ -27,16 +27,67 @@ import { safeFetchJson } from './utils/adminPin';
 
 const SESSION_KEYS = {
   LEGACY_ADMIN: 'unity_admin_session',
+  ADMIN: 'unity_admin_session_v2',
   STL: 'unity_stl_session',
   USER: 'unity_user_session',
   MEMBER_ID: 'unity_active_member_id',
   MEMBER_NAME: 'unity_active_member_name',
 } as const;
 
-function getInitialView(): 'landing' | 'user' | 'stl' {
+interface StoredAdminSession {
+  active: true;
+  pinVersion: string;
+  token?: string;
+  loggedInAt: number;
+}
+
+function getInitialAdminSession(): StoredAdminSession | null {
   try {
-    // Admin sessions are kept strictly in memory (never trusted from localStorage)
     localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
+    const raw = localStorage.getItem(SESSION_KEYS.ADMIN);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredAdminSession>;
+    if (
+      parsed &&
+      parsed.active === true &&
+      typeof parsed.pinVersion === 'string' &&
+      parsed.pinVersion.length > 0 &&
+      typeof parsed.loggedInAt === 'number'
+    ) {
+      return {
+        active: true,
+        pinVersion: parsed.pinVersion,
+        token: typeof parsed.token === 'string' && parsed.token ? parsed.token : undefined,
+        loggedInAt: parsed.loggedInAt,
+      };
+    }
+    localStorage.removeItem(SESSION_KEYS.ADMIN);
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function saveAdminSession(session: StoredAdminSession) {
+  try {
+    localStorage.setItem(SESSION_KEYS.ADMIN, JSON.stringify(session));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearAdminSessionStorage() {
+  try {
+    localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
+    localStorage.removeItem(SESSION_KEYS.ADMIN);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getInitialView(savedAdmin: StoredAdminSession | null): 'landing' | 'user' | 'stl' | 'admin' {
+  if (savedAdmin) return 'admin';
+  try {
     if (localStorage.getItem(SESSION_KEYS.STL) === 'true') return 'stl';
     if (localStorage.getItem(SESSION_KEYS.USER) === 'true') return 'user';
   } catch {
@@ -57,13 +108,18 @@ function getInitialMemberSession(): { id: string; name: string } | null {
 }
 
 export default function App() {
-  const [view, setView] = useState<'landing' | 'user' | 'stl' | 'admin'>(() => getInitialView());
+  const [initialAdminSession] = useState<StoredAdminSession | null>(() => getInitialAdminSession());
+  const [view, setView] = useState<'landing' | 'user' | 'stl' | 'admin'>(() =>
+    getInitialView(initialAdminSession)
+  );
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [adminRequests, setAdminRequests] = useState<RequestData[]>([]);
-  // Admin auth token & flag live in memory only so localStorage tampering cannot grant Admin view
-  const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [isAdminSession, setIsAdminSession] = useState<boolean>(false);
+  const [adminToken, setAdminToken] = useState<string | null>(
+    () => initialAdminSession?.token || null
+  );
+  const [isAdminSession, setIsAdminSession] = useState<boolean>(() => Boolean(initialAdminSession));
+  const [configLoaded, setConfigLoaded] = useState(false);
   const [activeMemberSession, setActiveMemberSession] = useState<{
     id: string;
     name: string;
@@ -96,7 +152,7 @@ export default function App() {
     }
   }, [pwa.isStandalone]);
 
-  // Verify in-memory token with server when present (skip gracefully on static shared deployments)
+  // Verify server token when present (skip gracefully on static shared deployments)
   useEffect(() => {
     if (!adminToken) return;
     let cancelled = false;
@@ -105,6 +161,7 @@ export default function App() {
       cache: 'no-store',
     }).then((result) => {
       if (!cancelled && result.reachable && !result.ok) {
+        clearAdminSessionStorage();
         setAdminToken(null);
         setIsAdminSession(false);
         setView((prev) => (prev === 'admin' ? 'landing' : prev));
@@ -114,6 +171,20 @@ export default function App() {
       cancelled = true;
     };
   }, [adminToken]);
+
+  // Invalidate persisted Admin session if the Admin PIN was rotated on another device
+  useEffect(() => {
+    if (!configLoaded || !isAdminSession) return;
+    const saved = getInitialAdminSession();
+    if (!saved) return;
+    if (saved.pinVersion === 'env' || saved.pinVersion === 'fingerprint') return;
+    if (adminPinHash && saved.pinVersion !== adminPinHash) {
+      clearAdminSessionStorage();
+      setAdminToken(null);
+      setIsAdminSession(false);
+      setView((prev) => (prev === 'admin' ? 'landing' : prev));
+    }
+  }, [configLoaded, isAdminSession, adminPinHash]);
 
   useEffect(() => {
     const unsubscribeConfig = onSnapshot(
@@ -195,18 +266,25 @@ export default function App() {
             setRefundRequestUrl('');
           }
         }
+        setConfigLoaded(true);
         // When settings/config does not exist yet, keep safe local defaults without writing inside onSnapshot
       },
       (err) => {
+        setConfigLoaded(true);
         logFirestoreError(err, OperationType.GET, 'settings/config');
       }
     );
 
+    const savedAdmin = getInitialAdminSession();
     const savedSTL = localStorage.getItem(SESSION_KEYS.STL) === 'true';
     const savedUser = localStorage.getItem(SESSION_KEYS.USER) === 'true';
 
-    let restoredView: 'landing' | 'user' | 'stl' = 'landing';
-    if (savedSTL) {
+    let restoredView: 'landing' | 'user' | 'stl' | 'admin' = 'landing';
+    if (savedAdmin) {
+      restoredView = 'admin';
+      setIsAdminSession(true);
+      setView('admin');
+    } else if (savedSTL) {
       restoredView = 'stl';
       setView('stl');
     } else if (savedUser) {
@@ -214,7 +292,7 @@ export default function App() {
       setView('user');
     }
 
-    if (restoredView !== 'landing') {
+    if (restoredView !== 'landing' && restoredView !== 'admin') {
       const shouldShowInstall = !pwa.isInstalled && !pwa.isStandalone;
       if (shouldShowInstall) {
         setManualInstallOnly(false);
@@ -294,6 +372,12 @@ export default function App() {
     setAutoUnlockMemberId(null);
     setAdminToken(token || null);
     setIsAdminSession(true);
+    saveAdminSession({
+      active: true,
+      pinVersion: token ? 'env' : adminPinHash || 'fingerprint',
+      token: token || undefined,
+      loggedInAt: Date.now(),
+    });
     try {
       localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
       localStorage.removeItem(SESSION_KEYS.STL);
@@ -301,20 +385,29 @@ export default function App() {
     } catch {
       // ignore
     }
+    setShowInstallPopup(false);
     setView('admin');
-    const willOpenInstall = !pwa.isInstalled && !pwa.isStandalone;
-    if (willOpenInstall) {
-      setManualInstallOnly(false);
-      setShowInstallPopup(true);
-    }
   };
+
+  const handleAdminPinUpdated = useCallback(
+    (newHash: string) => {
+      if (!isAdminSession) return;
+      saveAdminSession({
+        active: true,
+        pinVersion: newHash,
+        token: adminToken || undefined,
+        loggedInAt: Date.now(),
+      });
+    },
+    [isAdminSession, adminToken]
+  );
 
   const handleSTLAuthSuccess = () => {
     setAutoUnlockMemberId(null);
     setAdminToken(null);
     setIsAdminSession(false);
+    clearAdminSessionStorage();
     try {
-      localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
       localStorage.removeItem(SESSION_KEYS.USER);
       localStorage.setItem(SESSION_KEYS.STL, 'true');
     } catch {
@@ -329,6 +422,9 @@ export default function App() {
 
   const handleEnterAsGuest = (memberId?: string) => {
     setAutoUnlockMemberId(memberId || null);
+    setAdminToken(null);
+    setIsAdminSession(false);
+    clearAdminSessionStorage();
     if (memberId) {
       try {
         localStorage.setItem(SESSION_KEYS.MEMBER_ID, memberId);
@@ -367,8 +463,8 @@ export default function App() {
     setActiveMemberSession(null);
     setAutoUnlockMemberId(null);
     setShowInstallPopup(false);
+    clearAdminSessionStorage();
     try {
-      localStorage.removeItem(SESSION_KEYS.LEGACY_ADMIN);
       localStorage.removeItem(SESSION_KEYS.STL);
       localStorage.removeItem(SESSION_KEYS.USER);
       localStorage.removeItem(SESSION_KEYS.MEMBER_ID);
@@ -474,6 +570,7 @@ export default function App() {
               offerPortfolioUrl={offerPortfolioUrl}
               subAdminApplyUrl={subAdminApplyUrl}
               refundRequestUrl={refundRequestUrl}
+              onAdminPinUpdated={handleAdminPinUpdated}
             />
           )}
         </div>

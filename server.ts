@@ -5,7 +5,7 @@ import path from 'path';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 5 * 60 * 1000;
 const RATE_MAX_ATTEMPTS = 10;
 const MAX_RATE_ENTRIES = 5000;

@@ -102,6 +102,7 @@ export function AdminDashboard({
   offerPortfolioUrl = '',
   subAdminApplyUrl = '',
   refundRequestUrl = '',
+  onAdminPinUpdated,
 }: {
   user: UserProfile;
   onLogout: () => void;
@@ -121,6 +122,7 @@ export function AdminDashboard({
   offerPortfolioUrl?: string;
   subAdminApplyUrl?: string;
   refundRequestUrl?: string;
+  onAdminPinUpdated?: (newHash: string) => void;
 }) {
   const [activeTab, setActiveTab] = useState<
     | 'seat_booking'
@@ -629,6 +631,7 @@ export function AdminDashboard({
             appDownloads={appDownloads}
             downloadRedDot={downloadRedDot}
             leadSubmissionEnabled={leadSubmissionEnabled}
+            onAdminPinUpdated={onAdminPinUpdated}
           />
         )}
       </div>
@@ -1690,12 +1693,14 @@ function AdminSettingsView({
   appDownloads,
   downloadRedDot,
   leadSubmissionEnabled,
+  onAdminPinUpdated,
 }: {
   requests?: RequestData[];
   initialLogoUrl?: string;
   appDownloads: AppDownloadItem[];
   downloadRedDot: boolean;
   leadSubmissionEnabled: boolean;
+  onAdminPinUpdated?: (newHash: string) => void;
 }) {
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1949,6 +1954,7 @@ function AdminSettingsView({
       );
       setHasCustomAdminPin(true);
       setCustomAdminPinLen(cleaned.length);
+      onAdminPinUpdated?.(hash);
       setAdminPinInput('');
       setAdminPinSaved(true);
       setTimeout(() => setAdminPinSaved(false), 3000);
