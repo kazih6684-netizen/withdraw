@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Camera,
   CheckCircle2,
   ChevronRight,
@@ -31,7 +32,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from '../lib/firebase';
-import { AppDownloadItem, FakeInvoice1Data, FakeInvoice2Data, RequestData, TeamMember, UserProfile } from '../types';
+import { AppDownloadItem, FakeInvoice1Data, FakeInvoice2Data, PortalNotification, RequestData, TeamMember, UserProfile } from '../types';
 import {
   getMemberLocalCredential,
   isBiometricSupported,
@@ -79,9 +80,10 @@ import {
   SureShotServiceIcon,
   WithdrawServiceIcon,
 } from './ServiceIcons';
-import { compressUploadedImage, sanitizeHttpUrl } from '../utils/helpers';
+import { compressUploadedImage, getTimestampMs, sanitizeHttpUrl } from '../utils/helpers';
 import { playKeypadTone } from '../utils/sound';
 import { MeetingTimeInvoiceModal } from './MeetingTimeInvoiceModal';
+import { NotificationsModal } from './NotificationsModal';
 
 export function UserDashboard({
   user,
@@ -186,8 +188,50 @@ export function UserDashboard({
   const [latestSureShot, setLatestSureShot] = useState<RequestData | null>(null);
   const [latestWithdraw, setLatestWithdraw] = useState<RequestData | null>(null);
   const [history, setHistory] = useState<RequestData[]>([]);
+  const [notifications, setNotifications] = useState<PortalNotification[]>([]);
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+  const [lastSeenNotificationMs, setLastSeenNotificationMs] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('unity_notifications_last_seen_ms');
+      return saved ? Number(saved) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'leader' | 'trainer'>('leader');
+
+  useEffect(() => {
+    const q = query(collection(db, 'notifications'), orderBy('createdAt', 'desc'), limit(50));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        setNotifications(
+          snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as PortalNotification))
+        );
+      },
+      (error) => console.error('Failed to listen to notifications:', error)
+    );
+    return () => unsubscribe();
+  }, []);
+
+  const unreadNotificationCount = notifications.filter(
+    (n) => getTimestampMs(n.createdAt) > lastSeenNotificationMs
+  ).length;
+
+  const handleOpenNotifications = () => {
+    setShowNotificationsModal(true);
+    const newestMs = notifications.reduce(
+      (max, item) => Math.max(max, getTimestampMs(item.createdAt)),
+      Date.now()
+    );
+    setLastSeenNotificationMs(newestMs);
+    try {
+      localStorage.setItem('unity_notifications_last_seen_ms', String(newestMs));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Expired Sure Shot auto-purge is handled strictly inside the Admin Console.
 
@@ -469,14 +513,14 @@ export function UserDashboard({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <PWAInstallButton isInstalled={isPWAInstalled} onClick={onOpenPWAInstall} />
+        <div className="flex items-center gap-1.5 shrink-0">
           {isAdminSession && (
             <button
               type="button"
               onClick={onAdminClick}
-              className="min-h-[34px] px-2.5 py-1.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-indigo-400 rounded-lg transition-colors flex items-center gap-1.5 text-[11.5px] font-medium"
-              title="Switch to Admin Panel"
+              className="w-[34px] h-[34px] sm:w-auto sm:px-2.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 text-indigo-400 rounded-lg transition-colors flex items-center justify-center gap-1.5 text-[11.5px] font-medium shrink-0"
+              title="Switch to Admin"
+              aria-label="Switch to Admin"
             >
               <ShieldCheck size={14} />
               <span className="hidden sm:inline">Admin</span>
@@ -484,9 +528,32 @@ export function UserDashboard({
           )}
           <button
             type="button"
+            onClick={handleOpenNotifications}
+            className="relative w-[34px] h-[34px] bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors text-zinc-200 hover:text-white flex items-center justify-center shrink-0"
+            title="Notifications"
+            aria-label="Notifications"
+          >
+            <Bell size={15} />
+            {unreadNotificationCount > 0 && (
+              <span
+                className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9.5px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-[#09090b]"
+                aria-label={`${unreadNotificationCount} unread notifications`}
+              >
+                {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+              </span>
+            )}
+          </button>
+          <PWAInstallButton
+            isInstalled={isPWAInstalled}
+            onClick={onOpenPWAInstall}
+            iconOnly
+          />
+          <button
+            type="button"
             onClick={onLogout}
-            className="min-h-[34px] px-2.5 py-1.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors text-zinc-300 hover:text-white flex items-center gap-1.5 text-[11.5px] font-medium"
+            className="w-[34px] h-[34px] sm:w-auto sm:px-2.5 bg-[#111216] hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors text-zinc-300 hover:text-white flex items-center justify-center gap-1.5 text-[11.5px] font-medium shrink-0"
             title="Sign Out"
+            aria-label="Sign Out"
           >
             <LogOut size={14} />
             <span className="hidden sm:inline">Sign Out</span>
@@ -1561,6 +1628,11 @@ export function UserDashboard({
           }}
         />
       )}
+      <NotificationsModal
+        isOpen={showNotificationsModal}
+        notifications={notifications}
+        onClose={() => setShowNotificationsModal(false)}
+      />
       {activeModal === 'premium_work' && (
         <ServicePlaceholderScreen
           title="Premium Work"

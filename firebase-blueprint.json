@@ -155,6 +155,18 @@
         "memberName",
         "memberRole"
       ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Portal announcement or alert sent by Admin to Team Leaders and Trainers",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 600 },
+        "priority": { "type": "string", "enum": ["normal", "important", "urgent"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "priority"]
     }
   },
   "firestore": {
@@ -181,6 +193,10 @@
     "/settings/{configId}": {
       "schema": "Settings",
       "description": "Portal configuration, PINs, branding, biometrics, and download links"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Admin-sent announcements visible on the member selection screen"
     }
   }
 }

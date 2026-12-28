@@ -222,7 +222,8 @@ export const PWAInstallModal: React.FC<{
 export const PWAInstallButton: React.FC<{
   isInstalled: boolean;
   onClick: () => void;
-}> = ({ isInstalled, onClick }) => {
+  iconOnly?: boolean;
+}> = ({ isInstalled, onClick, iconOnly = false }) => {
   if (isInstalled) {
     return null;
   }
@@ -231,11 +232,16 @@ export const PWAInstallButton: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className="min-h-[34px] px-2.5 sm:px-3 py-1.5 bg-zinc-100 hover:bg-white text-zinc-950 rounded-lg text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+      className={
+        iconOnly
+          ? 'w-[34px] h-[34px] bg-zinc-100 hover:bg-white text-zinc-950 rounded-lg transition-colors flex items-center justify-center shrink-0'
+          : 'min-h-[34px] px-2.5 sm:px-3 py-1.5 bg-zinc-100 hover:bg-white text-zinc-950 rounded-lg text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0'
+      }
       title="Install App on Phone"
+      aria-label="Install App on Phone"
     >
-      <Download size={13} className="shrink-0" />
-      <span>Install</span>
+      <Download size={iconOnly ? 15 : 13} className="shrink-0" />
+      {!iconOnly && <span>Install</span>}
     </button>
   );
 };

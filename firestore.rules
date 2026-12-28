@@ -236,6 +236,15 @@ service cloud.firestore {
         && isOptionalNullableTimestamp(data, 'createdAt');
     }
 
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'priority'])
+        && data.keys().hasOnly(['title', 'message', 'priority', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.priority in ['normal', 'important', 'urgent']
+        && isOptionalNullableTimestamp(data, 'createdAt');
+    }
+
     // --- Collection Rules ---
 
     // Connectivity probe only (read-only)
@@ -302,6 +311,14 @@ service cloud.firestore {
       allow get: if configId == 'config';
       allow create, update: if configId == 'config' && isValidSettings(request.resource.data);
       allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow list: if true;
+      allow get: if isValidId(notificationId);
+      allow create: if isValidId(notificationId) && isValidNotification(request.resource.data);
+      allow update: if false;
+      allow delete: if isValidId(notificationId);
     }
 
     // Default deny catch-all

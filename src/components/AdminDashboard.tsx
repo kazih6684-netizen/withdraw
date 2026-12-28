@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   Calendar,
   Check,
   CheckCircle2,
@@ -71,6 +72,7 @@ import {
   removeLocalBiometricCredential,
 } from '../utils/biometrics';
 import { generatePinSalt, hashAdminPin, safeFetchJson } from '../utils/adminPin';
+import { AdminNotificationsView } from './NotificationsModal';
 import {
   LogoMakerServiceIcon,
   MeetingTimeInvoiceServiceIcon,
@@ -121,7 +123,14 @@ export function AdminDashboard({
   refundRequestUrl?: string;
 }) {
   const [activeTab, setActiveTab] = useState<
-    'seat_booking' | 'sure_shot' | 'withdraw' | 'leads' | 'members' | 'links' | 'settings'
+    | 'seat_booking'
+    | 'sure_shot'
+    | 'withdraw'
+    | 'leads'
+    | 'members'
+    | 'links'
+    | 'notifications'
+    | 'settings'
   >('seat_booking');
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [showAddMember, setShowAddMember] = useState(false);
@@ -203,6 +212,11 @@ export function AdminDashboard({
       icon: <Link2 size={14} className="shrink-0" />,
     },
     {
+      id: 'notifications',
+      label: 'Notify',
+      icon: <Bell size={14} className="shrink-0" />,
+    },
+    {
       id: 'settings',
       label: 'Settings',
       icon: <Settings size={14} className="shrink-0" />,
@@ -250,20 +264,17 @@ export function AdminDashboard({
 
       {/* Compact Slim Navigation Tabs */}
       <nav
-        className="grid grid-cols-3 sm:grid-cols-7 bg-[#111216] p-1 rounded-xl border border-zinc-800/90 gap-1"
+        className="grid grid-cols-4 sm:grid-cols-8 bg-[#111216] p-1 rounded-xl border border-zinc-800/90 gap-1"
         aria-label="Admin sections"
       >
         {navTabs.map((tab) => {
           const isActive = activeTab === tab.id;
-          const isSettings = tab.id === 'settings';
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[34px] px-2 rounded-lg text-[11.5px] font-semibold transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 ${
-                isSettings ? 'col-span-3 sm:col-span-1' : ''
-              } ${
+              className={`min-h-[34px] px-1.5 sm:px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap flex items-center justify-center gap-1 ${
                 isActive
                   ? 'bg-zinc-100 text-zinc-950 shadow-sm'
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
@@ -608,6 +619,8 @@ export function AdminDashboard({
             refundRequestUrl={refundRequestUrl}
           />
         )}
+
+        {activeTab === 'notifications' && <AdminNotificationsView />}
 
         {activeTab === 'settings' && (
           <AdminSettingsView

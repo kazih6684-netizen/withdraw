@@ -106,3 +106,11 @@ export interface MeetingTimeInvoiceRecord {
   memberRole: 'leader' | 'trainer';
   createdAt?: any;
 }
+
+export interface PortalNotification {
+  id: string;
+  title: string;
+  message: string;
+  priority: 'normal' | 'important' | 'urgent';
+  createdAt?: any;
+}
