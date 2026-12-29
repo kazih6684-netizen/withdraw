@@ -69,26 +69,13 @@ function AdminSignatureSVG() {
   );
 }
 
-/** Compact trailing horizontal pen flick extending from the end of a signature */
-function SignatureTailSVG() {
-  return (
-    <svg
-      width="14"
-      height="8"
-      viewBox="0 0 14 8"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="shrink-0 -ml-0.5 mb-[1px]"
-    >
-      <path
-        d="M0 5H13"
-        stroke="#0F2B5B"
-        strokeWidth="0.95"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
+function formatSignatureName(raw: string): string {
+  return raw
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
 }
 
 const STATUS_COLOR_MAP: Record<
@@ -146,17 +133,17 @@ export const FormalInvoiceSheet = React.forwardRef<HTMLDivElement, FormalInvoice
   ) => {
     const displayStatusColor = STATUS_COLOR_MAP[statusTone] || STATUS_COLOR_MAP.navy;
     const cleanInvoiceNo = invoiceNumber.replace(/^#/, '');
-    const trimmedSigner = (signatureName || '').trim();
+    const formattedSigner = formatSignatureName(signatureName || '');
     const qrValue = `https://${verifyDomain}/verify?invoice=${encodeURIComponent(cleanInvoiceNo)}`;
 
     const signerSizeClass =
-      trimmedSigner.length > 24
-        ? 'text-[15px]'
-        : trimmedSigner.length > 18
-        ? 'text-[16px]'
-        : trimmedSigner.length > 13
-        ? 'text-[18px]'
-        : 'text-[20px]';
+      formattedSigner.length > 24
+        ? 'text-[17px] sm:text-[19px]'
+        : formattedSigner.length > 18
+        ? 'text-[19px] sm:text-[21px]'
+        : formattedSigner.length > 13
+        ? 'text-[21px] sm:text-[23px]'
+        : 'text-[23px] sm:text-[26px]';
 
     return (
       <div
@@ -164,9 +151,9 @@ export const FormalInvoiceSheet = React.forwardRef<HTMLDivElement, FormalInvoice
         className="w-full bg-white text-[#0F172A] rounded-xl overflow-hidden border border-[#CBD5E1] shadow-lg text-left font-sans"
       >
         {/* Corporate Navy Header */}
-        <div className="bg-[#0F2B5B] px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-white p-[1.5px] shrink-0 overflow-hidden flex items-center justify-center border border-white/40">
+        <div className="bg-[#0F2B5B] px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-white p-[1.5px] shrink-0 overflow-hidden flex items-center justify-center border border-white/40">
               <img
                 src={appLogoUrl || '/pwa-192x192.png'}
                 alt="Unity Earning"
@@ -174,39 +161,39 @@ export const FormalInvoiceSheet = React.forwardRef<HTMLDivElement, FormalInvoice
               />
             </div>
             <div className="min-w-0">
-              <h2 className="text-[16px] font-bold text-white leading-tight tracking-tight truncate">
+              <h2 className="text-[17px] font-bold text-white leading-tight tracking-tight truncate">
                 Unity Earning
               </h2>
-              <p className="text-[10.5px] text-[#CBD5E1] font-normal truncate leading-tight">
+              <p className="text-[11px] text-[#CBD5E1] font-normal truncate leading-tight mt-0.5">
                 {subtitle}
               </p>
             </div>
           </div>
 
-          <div className="border border-white/80 rounded px-2.5 py-1 text-[8.5px] sm:text-[9.5px] font-bold tracking-[0.06em] uppercase text-white whitespace-nowrap shrink-0">
+          <div className="border border-white/80 rounded px-3 py-1.5 text-[9px] sm:text-[9.5px] font-bold tracking-[0.06em] uppercase text-white whitespace-nowrap shrink-0">
             {badgeText}
           </div>
         </div>
 
-        {/* Compact Wide Body */}
-        <div className="px-4 sm:px-5 py-3 space-y-2.5 bg-white">
+        {/* Balanced Official Document Body */}
+        <div className="px-3.5 sm:px-6 py-4 sm:py-5 space-y-3.5 sm:space-y-4 bg-white">
           {/* Invoice Number Strip */}
-          <div className="bg-[#F1F5F9] rounded-lg px-3.5 py-2 flex items-center justify-between gap-3 border border-[#E2E8F0]">
+          <div className="bg-[#F1F5F9] rounded-lg px-4 py-3 flex items-center justify-between gap-3 border border-[#E2E8F0]">
             <div className="min-w-0">
-              <p className="text-[9.5px] font-medium text-[#64748B] leading-tight">
+              <p className="text-[10px] font-medium text-[#64748B] leading-tight">
                 Invoice number
               </p>
-              <p className="text-[15.5px] sm:text-[17px] font-bold font-mono tracking-tight text-[#0F172A] tabular-nums leading-snug truncate">
+              <p className="text-[16.5px] sm:text-[18px] font-bold font-mono tracking-tight text-[#0F172A] tabular-nums leading-snug truncate mt-0.5">
                 {cleanInvoiceNo}
               </p>
             </div>
             <div className="text-right shrink-0">
               <p
-                className={`text-[10.5px] font-extrabold uppercase tracking-wider leading-tight ${displayStatusColor}`}
+                className={`text-[11px] font-extrabold uppercase tracking-wider leading-tight ${displayStatusColor}`}
               >
                 {statusText}
               </p>
-              <p className="text-[10px] text-[#475569] font-medium leading-tight mt-0.5 whitespace-nowrap">
+              <p className="text-[10.5px] text-[#475569] font-medium leading-tight mt-1 whitespace-nowrap">
                 {dateText}
               </p>
             </div>
@@ -215,8 +202,8 @@ export const FormalInvoiceSheet = React.forwardRef<HTMLDivElement, FormalInvoice
           {/* Optional Live Timer / Callout Slot */}
           {topSlot}
 
-          {/* Compact 2-Column Structured Sections */}
-          <div className="space-y-2.5">
+          {/* Structured 2-Column Sections */}
+          <div className="space-y-4">
             {sections.map((section) => {
               const rowsWithSpan = section.rows.map((row) => ({
                 row,
@@ -241,14 +228,14 @@ export const FormalInvoiceSheet = React.forwardRef<HTMLDivElement, FormalInvoice
 
               return (
                 <div key={section.title}>
-                  <h3 className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#0F2B5B] pb-1 border-b border-[#CBD5E1]">
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#0F2B5B] pb-1.5 border-b border-[#CBD5E1]">
                     {section.title}
                   </h3>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pt-1.5">
+                  <div className="grid grid-cols-2 gap-x-5 gap-y-2.5 pt-2.5">
                     {rowsWithSpan.map(({ row, full }) => (
                       <div
                         key={row.label}
-                        className={`min-w-0 pb-1 border-b border-[#F1F5F9] ${
+                        className={`min-w-0 pb-2 border-b border-[#F1F5F9] ${
                           full ? 'col-span-2 flex items-baseline justify-between gap-3' : ''
                         }`}
                       >
@@ -277,42 +264,51 @@ export const FormalInvoiceSheet = React.forwardRef<HTMLDivElement, FormalInvoice
           </div>
 
           {/* Scannable QR Verification & Authentic Handwritten Signature */}
-          <div className="pt-2 border-t border-[#CBD5E1] flex items-end justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="bg-white p-1 rounded border border-[#CBD5E1] shrink-0">
-                <QRCodeSVG
-                  value={qrValue}
-                  color="#0F2B5B"
-                  bgColor="#FFFFFF"
-                  size={54}
-                />
+          <div className="pt-3.5 pb-1 border-t border-[#CBD5E1] flex items-end justify-between gap-2 sm:gap-4">
+            <div className="flex flex-row items-center gap-1.5 sm:gap-3 min-w-0">
+              <div className="bg-white p-[3px] sm:p-1.5 rounded border border-[#CBD5E1] shrink-0">
+                <div className="sm:hidden">
+                  <QRCodeSVG
+                    value={qrValue}
+                    color="#0F2B5B"
+                    bgColor="#FFFFFF"
+                    size={44}
+                  />
+                </div>
+                <div className="hidden sm:block">
+                  <QRCodeSVG
+                    value={qrValue}
+                    color="#0F2B5B"
+                    bgColor="#FFFFFF"
+                    size={58}
+                  />
+                </div>
               </div>
-              <div className="space-y-0.5 text-[9.5px] leading-tight min-w-0">
-                <p className="text-[#475569] truncate">
+              <div className="space-y-0.5 text-[8.5px] sm:text-[10px] leading-[1.3] min-w-0">
+                <p className="text-[#475569] whitespace-nowrap">
                   Verify: <strong className="text-[#0F172A] font-semibold">{verifyDomain}</strong>
                 </p>
-                <p className="text-[#475569] font-mono tabular-nums truncate">
+                <p className="text-[#475569] font-mono tabular-nums whitespace-nowrap">
                   No: {cleanInvoiceNo}
                 </p>
-                <p className="text-[#64748B] truncate">{shortDateText || dateText}</p>
+                <p className="text-[#64748B] whitespace-nowrap">{shortDateText || dateText}</p>
               </div>
             </div>
 
-            <div className="text-center shrink-0 pb-0.5 min-w-[116px]">
-              {trimmedSigner ? (
-                <div className="inline-flex items-end justify-center pl-1 pr-0.5">
+            <div className="text-center shrink-0 pb-0.5 min-w-[108px] sm:min-w-[138px]">
+              {formattedSigner ? (
+                <div className="flex items-end justify-center min-h-[28px] sm:min-h-[32px] px-1 pb-1">
                   <span
-                    className={`font-signature ${signerSizeClass} text-[#0F2B5B] font-normal leading-[0.88] tracking-[0.01em] whitespace-nowrap select-none [-webkit-text-stroke:0.2px_#0F2B5B]`}
+                    className={`font-signature ${signerSizeClass} text-[#0F2747] font-normal leading-[1.0] tracking-[-0.015em] whitespace-nowrap select-none inline-block`}
                   >
-                    {trimmedSigner}
+                    {formattedSigner}
                   </span>
-                  <SignatureTailSVG />
                 </div>
               ) : (
                 <AdminSignatureSVG />
               )}
-              <div className="w-28 mx-auto border-t border-[#475569]/80 mt-[3px] pt-[3px]">
-                <p className="text-[10px] font-bold text-[#0F2B5B] tracking-wide">
+              <div className="w-28 sm:w-36 mx-auto border-t border-[#334155]/75 pt-1">
+                <p className="text-[9.5px] sm:text-[10.5px] font-bold text-[#0F2B5B] tracking-[0.02em] whitespace-nowrap">
                   {signatureLabel}
                 </p>
               </div>
@@ -323,7 +319,7 @@ export const FormalInvoiceSheet = React.forwardRef<HTMLDivElement, FormalInvoice
         </div>
 
         {/* Corporate Footer Strip */}
-        <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-4 sm:px-5 py-1.5 flex items-center justify-between gap-2 text-[9px] sm:text-[9.5px] text-[#64748B] font-medium">
+        <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-5 sm:px-6 py-2.5 flex items-center justify-between gap-2 text-[9.5px] text-[#64748B] font-medium">
           <span className="truncate">{footerLeft}</span>
           <span className="truncate text-right">{footerRight}</span>
         </div>

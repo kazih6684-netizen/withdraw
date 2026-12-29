@@ -630,8 +630,8 @@ export function SureShotInvoiceModal({
           dateText={shortDate}
           shortDateText={shortDate}
           appLogoUrl={appLogoUrl}
-          signatureName={booking.senderName}
-          signatureLabel={booking.senderRole === 'trainer' ? 'Team Trainer' : 'Team Leader'}
+          signatureName={booking.submittedByName || booking.recipientName || booking.senderName}
+          signatureLabel="Executive Counselor"
           sections={sections}
           topSlot={
             <div className="bg-[#F8FAFC] rounded-lg px-3 py-1.5 border border-[#E2E8F0] flex items-center justify-between gap-2">
@@ -876,8 +876,8 @@ export function InvoiceReceiptModal({
           dateText={shortDate}
           shortDateText={shortDate}
           appLogoUrl={appLogoUrl}
-          signatureName={booking.senderName}
-          signatureLabel={booking.senderRole === 'trainer' ? 'Team Trainer' : 'Team Leader'}
+          signatureName={booking.submittedByName || booking.recipientName || booking.senderName}
+          signatureLabel="Executive Counselor"
           sections={sections}
         />
 
